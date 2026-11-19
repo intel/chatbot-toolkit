@@ -40,7 +40,7 @@ jobs:
         uses: renovatebot/github-action@acdd6bda8b035c99ce59d5675816af2aa65a1774 # v46.3.14
         with:
           # Fine-grained PAT, this repository only. Repository permissions:
-          # Contents, Pull requests, Issues: read and write; Metadata: read.
+          # Contents, Pull requests, Issues: read and write; Metadata, Dependabot alerts: read.
           token: ${{ secrets.RENOVATE_TOKEN }}
           renovate-version: "44.244.2"
         env:
