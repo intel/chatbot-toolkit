@@ -23,7 +23,7 @@ environment gotchas.
 | `results.py` | Run records, `results.json` and the summary CSV. |
 | `client_args.py` | Adapter mirroring `benchmark.py`'s CLI options as sweep knobs. Not properties — no plane, nothing to apply or read back; see below. |
 | `pre_bench/` | Done once before the first run: `run_pre_bench()` in `__init__.py`, and `seed.py`, which loads the vector DB through EDP up to `pre_bench.edp.vector_db.num_vectors`. |
-| `properties/` | Deployment knobs: `base.py` (the `Property` interface and `Plane` enum) and one module per knob, e.g. `max_tokens.py` (`MaxNewTokens`, LLM `max_new_tokens`, Runtime-API plane). |
+| `properties/` | Deployment knobs: `base.py` (the `Property` interface and `Plane` enum) and one module per knob: `max_tokens.py` (`MaxNewTokens`, LLM `max_new_tokens`), `retriever_k.py` (`RetrieverK`, the retriever's `k`) and `reranker_top_n.py` (`RerankerTopN`, how many reranked documents reach the prompt), all on the Runtime-API plane. |
 | `cluster/deployment.py` | Reads the deployment from the cluster the kubeconfig points at: the domain (the `keycloak.<domain>` HTTPRoute), whether EDP is deployed (`edp-backend` Ready) and how its uploads authenticate (`edp-configmap`, SeaweedFS), and the ChatbotToolkit users' credentials (Secret `keycloak/chattool-credentials`). `--domain` / `--edp` override; every run's `metadata.deployment` records each value and whether it came from the cluster or an override. |
 | `cluster/auth.py` | `KubernetesAccess` (side-effect-free RBAC preflight via `SelfSubjectAccessReview`), `keycloak_helper()` (the maintained `KeycloakHelper`, for user tokens, with its credentials from the Secret) and `client_token_lifespan()` (a sweep-long access-token lifespan for the UI client, restored afterwards). |
 | `cluster/fingerprint.py` | `system_fingerprint` client. `HelperFingerprintClient` adapts the suite's `FingerprintApiHelper`; `PortForwardTransport` / `IngressTransport` cover deployments the helper can't reach. |
@@ -61,6 +61,12 @@ A sweep is declared in YAML and validated by `config.load_config()`:
 ```yaml
 llms:                                      # DEPLOYMENT knobs: optional, outer loop
   max_new_tokens: [128, 256, 512]          # a list -> one product dimension
+
+retriever:
+  k: 10                                    # documents fetched per query
+
+reranker:
+  top_n: 7                                 # of those, how many reach the prompt
 
 client:                                    # CLIENT knobs: required, inner loop
   question_file: ../questions-short.csv    # relative to pysweep_bench.py, not the CWD
