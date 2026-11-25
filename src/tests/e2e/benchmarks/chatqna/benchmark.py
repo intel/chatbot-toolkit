@@ -78,7 +78,8 @@ class QueryPool:
             self.next += 1
             return question
 
-def parse_args():
+def parse_args(argv=None):
+    """Load-test options; argv defaults to the process arguments."""
     parser = argparse.ArgumentParser(description="Load testing tool.")
     parser.add_argument("-f", type=str, help="Question File Location")
     parser.add_argument("-s", type=str, default="https://inteltoolkits.ai/api/v1/chatqna", help="Server Address format")
@@ -92,7 +93,7 @@ def parse_args():
     parser.add_argument("-w", type=int, default=1, help="Warmup request per thread to skip")
     parser.add_argument("-p", type=int, default=0, help="Number of processes to split the -c users across. Use it to override default settings (0 means use USERS_PER_PROCESS const)")
     parser.add_argument("--ramp", type=str, default="2s", help="Spread worker starts over this time, on top of -u")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 def duration_to_seconds(duration_str):
     units = {"s": 1, "m": 60, "h": 3600}
@@ -220,15 +221,22 @@ class Collector:
         if iteration >= self.warmup_req:
             self.writer.writerow([self.question_lens[q], answer_len, first_chunk, overall, None, code])
 
-def main():
-    args = parse_args()
+def run_benchmark(args, output_file=None):
+    """Run one load test; return (error, output_file). In-process callers get their signal handlers back."""
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        return _run(args, output_file)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+def _run(args, output_file):
     print(' \n'.join(f'{k}: {v}' for k, v in vars(args).items()))
 
     # Imported here so the spawned load processes, which re-import this module, skip it.
     from transformers import AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(args.m)
 
-    logging.basicConfig(stream=sys.stderr, level=logging.INFO)
     interrupted = threading.Event()
     signal.signal(signal.SIGINT, lambda s, f: interrupted.set())
     signal.signal(signal.SIGTERM, lambda s, f: interrupted.set())
@@ -240,14 +248,15 @@ def main():
         bearers = read_bearers(args.b, num_workers)
     except OSError as e:
         logging.error(f"cannot read the bearer file {args.b}: {e}")
-        sys.exit(1)
+        return 1, output_file
     missing = [w for w, bearer in enumerate(bearers) if not bearer]
     if missing:
         logging.error(f"{args.b} has a bearer for {num_workers - len(missing)} of {num_workers} workers "
                       f"(one per line, missing from line {missing[0] + 1}); generate at least -c tokens")
-        sys.exit(1)
+        return 1, output_file
     duration = duration_to_seconds(args.d)
-    output_file = f"./bench_{time.strftime('%m%d-%H%M')}_c-{num_workers}_d-{args.u}.result.csv"
+    if output_file is None:
+        output_file = f"./bench_{time.strftime('%m%d-%H%M')}_c-{num_workers}_d-{args.u}.result.csv"
 
     ctx = multiprocessing.get_context("spawn")
     results = ctx.Queue()
@@ -305,6 +314,12 @@ def main():
             proc.join(timeout=5)
             if proc.is_alive():
                 proc.terminate()
+    return error, output_file
+
+def main():
+    args = parse_args()
+    logging.basicConfig(stream=sys.stderr, level=logging.INFO)
+    error, _ = run_benchmark(args)
     sys.exit(error)
 
 if __name__ == "__main__":
