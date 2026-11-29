@@ -171,4 +171,6 @@ Licensed under the [Apache License, Version 2.0](LICENSE). Third-party and model
 
 ---
 
-*Intel, the Intel logo, OpenVINO, and Xeon are trademarks of Intel Corporation or its subsidiaries.*
+*Intel, the Intel logo, OpenVINO, and Xeon are trademarks of Intel Corporation or its subsidiaries. Other names and brands may be claimed as the property of others.*
+
+*&copy; Intel Corporation*
