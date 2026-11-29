@@ -19,7 +19,7 @@
     KUBECONFIG: "{{ lookup('env', 'KUBECONFIG') | default('~/.kube/config', true) }}"
     MM_CONFIG: "{{ env_dir }}/models-rag.yaml"
     # See install.yaml: the wrapper can't prompt for an env under Ansible.
-    ES_ENV: "{{ env_dir | basename }}"
+    TKM_ENV: "{{ env_dir | basename }}"
   loop: "{{ _owned | list }}"
   register: _mm_undeploy
   changed_when: "'undeployed' in (_mm_undeploy.stdout | default(''))"

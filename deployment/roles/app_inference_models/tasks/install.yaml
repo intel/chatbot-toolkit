@@ -500,7 +500,7 @@
     MM_CONFIG: "{{ env_dir }}/models-rag.yaml"
     # The wrapper prompts for an env when several exist under env/ and hard-fails
     # with no tty. Pass the env the installer already resolved from --env.
-    ES_ENV: "{{ env_dir | basename }}"
+    TKM_ENV: "{{ env_dir | basename }}"
     MM_CPU_POLICY: "{{ kubernetes_cpu_policy | default('nri-balloons') }}"
     # Accelerator plumbing (see defaults/main.yaml). On intel-gpu: MM_VLLM_RUNTIME
     # swaps the logical `vllm` runtime for vllm-xpu and MM_ACCEL_RESOURCE
