@@ -141,7 +141,7 @@ Curious first? The demo below shows ChatQnA in action.
 
 ## Documentation
 
-Everything beyond the Quick Start, grouped by task. The [Documentation Index](docs/README.md) lists every guide. The Quick Start deploys the ChatQnA flavour with defaults. From here you can change the pipeline and its variants, swap models, enable multilingual retrieval, connect SharePoint or an external S3 store, wire up agents, and tune every microservice.
+Everything beyond the Quick Start, grouped by task. The [Documentation Index](docs/README.md) lists every guide.
 
 | Goal | Guide |
 |---|---|
