@@ -17,7 +17,7 @@
 > installs and operates it. Install the platform first. Toolkit Manager clones this repository to
 > `ext/enterprise.ai-erag/` and brings up the Kubernetes cluster, the platform services
 > (cert-manager, Istio, MetalLB, Envoy Gateway, PostgreSQL, Keycloak,
-> MinIO, observability), and Intel® Inference Toolkit that this toolkit depends on.
+> MinIO, observability), and [Intel® Inference Toolkit](https://github.com/intel/inference-toolkit) that this toolkit depends on.
 > Every command below runs from the **Toolkit Manager repo root**, not from here.
 
 ---
