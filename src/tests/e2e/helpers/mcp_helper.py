@@ -22,6 +22,15 @@ from tests.e2e.validation.constants import VITE_KEYCLOAK_REALM
 logger = logging.getLogger(__name__)
 
 TOOL_CALL_TIMEOUT = 120
+SESSION_ATTEMPTS = 6
+SESSION_RETRY_DELAY = 15
+
+
+def _is_unauthorized(error: BaseException) -> bool:
+    """True if the error, or any exception nested in an ExceptionGroup, is an HTTP 401."""
+    if isinstance(error, httpx.HTTPStatusError) and error.response is not None:
+        return error.response.status_code == 401
+    return any(_is_unauthorized(exc) for exc in getattr(error, "exceptions", None) or ())
 
 
 def _describe(error: BaseException) -> str:
@@ -129,7 +138,7 @@ class McpHelper:
         self._session = None
         self._error = None
         self._ready = threading.Event()
-        self._start_session()
+        self._start_session_with_retry()
 
     def _load_mcp_credentials(self, credentials_file) -> dict[str, str]:
         """Parse MCP_CLIENT_ID and MCP_CLIENT_SECRET from the credentials file."""
@@ -172,6 +181,41 @@ class McpHelper:
             timeout=timeout or httpx.Timeout(TOOL_CALL_TIMEOUT),
             auth=_BearerAuth(self._token_provider.token),
         )
+
+    def _start_session_with_retry(self):
+        """Start the MCP session, retrying while the gateway answers 401.
+
+        On a fresh deployment Keycloak creates the realm's RS384 signing key with the
+        first token it issues, and the gateway refreshes its JWKS cache only every 60s.
+        A session opened within that window is rejected with 401 although the token is
+        valid, so 401 is retried for longer than the cache interval. Other errors fail
+        immediately.
+        """
+        for attempt in range(1, SESSION_ATTEMPTS + 1):
+            self._loop = None
+            self._thread = None
+            self._session = None
+            self._error = None
+            self._ready = threading.Event()
+            try:
+                self._start_session()
+            except RuntimeError:
+                if self._error is None or not _is_unauthorized(self._error) or attempt == SESSION_ATTEMPTS:
+                    raise
+                self._thread.join(timeout=5)
+                self._loop.close()
+                logger.warning(
+                    "MCP session attempt %d/%d got 401 Unauthorized from %s; retrying in %ds",
+                    attempt, SESSION_ATTEMPTS, self.mcp_sse_url, SESSION_RETRY_DELAY,
+                )
+                time.sleep(SESSION_RETRY_DELAY)
+                continue
+            if attempt > 1:
+                logger.warning("MCP session initialized on attempt %d/%d after %d 401 response(s)",
+                               attempt, SESSION_ATTEMPTS, attempt - 1)
+            else:
+                logger.info("MCP session initialized on attempt 1/%d", SESSION_ATTEMPTS)
+            return
 
     def _start_session(self):
         """Spin up background thread with an asyncio event loop running the MCP session.
