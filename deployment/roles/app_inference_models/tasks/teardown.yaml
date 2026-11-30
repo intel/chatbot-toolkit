@@ -15,11 +15,7 @@
       {{ inference_model_manager_path }} undeploy {{ item }}
       --wait --wait-timeout
       {{ (inference_undeploy_wait_retries | int) * (inference_undeploy_wait_delay | int) }}
-  environment:
-    KUBECONFIG: "{{ lookup('env', 'KUBECONFIG') | default('~/.kube/config', true) }}"
-    MM_CONFIG: "{{ env_dir }}/models-rag.yaml"
-    # See install.yaml: the wrapper can't prompt for an env under Ansible.
-    TKM_ENV: "{{ env_dir | basename }}"
+  environment: "{{ _inference_models_mm_env }}"
   loop: "{{ _owned | list }}"
   register: _mm_undeploy
   changed_when: "'undeployed' in (_mm_undeploy.stdout | default(''))"
