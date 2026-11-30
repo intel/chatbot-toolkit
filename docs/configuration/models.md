@@ -31,7 +31,7 @@ The catalog name is the `name:` field of an entry in `env/<name>/models-rag.yaml
 Edit `env/<name>/config.erag.yaml` and re-run:
 
 ```bash
-./es_auto_installer.sh install erag --env <name>
+./toolkit_manager.sh install erag --env <name>
 ```
 
 The installer automatically:
@@ -123,7 +123,7 @@ Each entry includes CPU/memory sizing, engine, category, and optional per-model 
 3. Deploy:
 
    ```bash
-   ./es_auto_installer.sh install erag --env <name>
+   ./toolkit_manager.sh install erag --env <name>
    ```
 
 4. Re-ingest all documents so they are embedded with the new multilingual model.
@@ -202,5 +202,5 @@ Run `./model-manager --help` for the full list of flags and environment variable
 |-------|------|
 | Model catalog structure and runtime settings | [`ext/enterprise.ai-inference/docs/configuration/catalog.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md) |
 | Supported serving runtimes (vLLM, OpenVINO) | [`ext/enterprise.ai-inference/docs/configuration/runtimes.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/runtimes.md) |
-| Performance tuning and sizing | [`../operate/performance.md`](../operate/performance.md) |
-| Pipeline variants and flavours | [`../deploy/pipelines.md`](../deploy/pipelines.md) |
+| Performance tuning and sizing | [`performance.md`](performance.md) |
+| Pipeline variants and flavours | [`../deployment/pipelines.md`](../deployment/pipelines.md) |
