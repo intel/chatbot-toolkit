@@ -28,7 +28,7 @@ Terms used across this documentation, in alphabetical order.
 
 **HPA (Horizontal Pod Autoscaler).** The Kubernetes controller that adds and removes replicas of a service under load. Enabled by default via `hpa_enabled`, and disabled for minimum-hardware deployments. See [Performance](../configuration/performance.md).
 
-**Intel® Inference Toolkit.** Serves the models over an OpenAI-compatible endpoint using KServe with vLLM or OpenVINO™ Model Server. Toolkit Manager clones it into `ext/enterprise.ai-inference`. The installer target is `inference`.
+**Intel® Inference Toolkit.** Serves the models over an OpenAI-compatible endpoint using KServe with vLLM or OpenVINO™ Model Server. Toolkit Manager clones it into `ext/inference-toolkit`. The installer target is `inference`.
 
 **Ingestion.** Getting documents into the system so they can be retrieved: upload or sync, extract, chunk, embed, index. Handled by EDP.
 

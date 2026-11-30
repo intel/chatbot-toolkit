@@ -73,6 +73,6 @@ inference_models:
 # vector_databases_vector_dims: 768         # auto-detected; override for unknown models
 
 # --- Path overrides (paths inside the ext repo) ---
-deployment_dir: "{{ playbook_dir }}/../ext/enterprise.ai-erag/deployment"
+deployment_dir: "{{ playbook_dir }}/../ext/chatbot-toolkit/deployment"
 components_dir: "{{ deployment_dir }}/components"
 pipelines_dir: "{{ deployment_dir }}/pipelines/"

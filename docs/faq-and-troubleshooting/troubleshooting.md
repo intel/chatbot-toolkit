@@ -75,7 +75,7 @@ See [Mesh](../reference/service-mesh.md) for troubleshooting Istio issues.
 For comprehensive diagnostics, use the debug tool:
 
 ```bash
-cd <toolkit-manager>/ext/enterprise.ai-erag/deployment
+cd <toolkit-manager>/ext/chatbot-toolkit/deployment
 python tools/debug_tool.py --config-dir /path/to/env/<name>/ [--output-dir <dir>]
 ```
 

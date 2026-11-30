@@ -40,8 +40,8 @@ github.com/intel/toolkit-manager      <- start here; run all commands from this 
   |-- toolkit_manager.sh        the single entry point (configure / init / install / teardown)
   |-- env/<name>/               your configuration, kubeconfig, credentials, and logs
   `-- ext/                      cloned automatically by `init erag`
-        |-- enterprise.ai-inference    model serving: KServe, vLLM, OpenVINO Model Server
-        `-- enterprise.ai-erag         this repo: RAG pipelines, ingestion, UI
+        |-- inference-toolkit   model serving: KServe, vLLM, OpenVINO Model Server
+        `-- chatbot-toolkit     this repo: RAG pipelines, ingestion, UI
 ```
 
 > [!IMPORTANT]
