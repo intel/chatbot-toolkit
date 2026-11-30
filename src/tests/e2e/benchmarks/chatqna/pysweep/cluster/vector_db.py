@@ -72,5 +72,5 @@ def edp_enabled() -> bool:
 
 
 def observed_settings(edp, **wait) -> dict[str, int]:
-    """The vector DB as each run records it, under ``settings.edp``."""
-    return {"vector_db.num_vectors": wait_until_idle(edp, **wait).vectors}
+    """The vector DB as each run records it, under ``settings.observed``."""
+    return {"edp.vector_db.num_vectors": wait_until_idle(edp, **wait).vectors}

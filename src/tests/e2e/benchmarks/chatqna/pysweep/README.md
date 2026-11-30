@@ -27,7 +27,7 @@ environment gotchas.
 | `cluster/auth.py` | `KubernetesAccess` (side-effect-free RBAC preflight via `SelfSubjectAccessReview`), `load_build_config()` (the installed environment's config), `keycloak_helper()` (the maintained `KeycloakHelper`, for user tokens) and `client_token_lifespan()` (a sweep-long access-token lifespan for the UI client, restored afterwards). |
 | `cluster/fingerprint.py` | `system_fingerprint` client. `HelperFingerprintClient` adapts the suite's `FingerprintApiHelper`; `PortForwardTransport` / `IngressTransport` cover deployments the helper can't reach. |
 | `cluster/served_model.py` | `ServedModel`: reads the model the pipeline is **observed** to generate with, out of the running `llm-usvc` pods. Not a knob — the runner uses it to pick the benchmark's tokenizer. |
-| `cluster/vector_db.py` | Reads the vector DB's state from EDP (ingested vectors, files in progress); every run records the observed count as `settings.edp.vector_db.num_vectors`. |
+| `cluster/vector_db.py` | Reads the vector DB's state from EDP (ingested vectors, files in progress); every run records the observed count as `settings.observed.edp.vector_db.num_vectors`. |
 | `cluster/model_catalog.py` | Reader for the model-manager catalog (`models-rag.yaml` / `models.yaml`): maps a served model name to the HuggingFace repo id the benchmark's tokenizer needs. |
 | `provenance/` | The results' `metadata`: `collect_metadata()` in `__init__.py`, `commit_info.py` (the checked-out commit) and `hardware.py` (the CPU, memory and OS of the node serving the model; SPR or GNR only). |
 | `provenance/paths.py` | Where the installed environment's files are looked for (deploy root derived from the checkout's location). |
@@ -273,7 +273,7 @@ finished.
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "date": "2026-11-26T09:02:11Z",
   "metadata": {
     "commit_info": {
@@ -317,14 +317,27 @@ run:
     exit_code: 0
     result_file: per_case_results/bench_max_new_tokens-128_concurrency-16.result.csv
 settings:
-    deployment:                       # observed on the cluster after apply
+    requested:                        # this run's combination, as declared
+        edp:
+            vector_db:
+                num_vectors: 50000
         llms:
             max_new_tokens: 128
-    client:                           # declared, plus the derived tokenizer (-m)
-        concurrency: 16
-        duration: 15m
-        ...
-        tokenizer: casperhansen/llama-3-8b-instruct-awq
+        client:
+            concurrency: 16
+            duration: 15m
+            ...
+    observed:                         # read back; the same paths as requested
+        edp:
+            vector_db:
+                num_vectors: 99760
+        llms:
+            max_new_tokens: 128
+        client:                       # as requested, plus the derived tokenizer (-m)
+            concurrency: 16
+            duration: 15m
+            ...
+            tokenizer: casperhansen/llama-3-8b-instruct-awq
 results:
     requests: {ok: 1893}
     ttft_s: {mean: 1.45, p50: 1.38, p90: 2.31, p99: 3.02}
@@ -348,7 +361,8 @@ Percentiles are linearly interpolated (numpy's default), like `parse.py`.
 
 `benchmark_summary_results.csv` has one row per run: `date`, `metadata.*` (lists joined with `;`), then
 every field of the record as a dotted column (`run.index`,
-`settings.deployment.llms.max_new_tokens`, `settings.client.concurrency`,
+`settings.requested.llms.max_new_tokens`, `settings.observed.llms.max_new_tokens`,
+`settings.requested.client.concurrency`,
 `results.ttft_s.p90`, …). Missing values are blank.
 
 ### Run config (`--config`)

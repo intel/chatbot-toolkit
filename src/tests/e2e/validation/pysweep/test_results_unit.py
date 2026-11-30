@@ -142,14 +142,19 @@ def _record(index="1.1", result_file="per_case_results/r.csv", concurrency=4, re
         finished_at="2026-11-26T09:29:05Z",
         exit_code=0,
         result_file=result_file,
-        deployment={"llms.max_new_tokens": 128},
-        client={"client.concurrency": concurrency, "client.tokenizer": "org/tok"},
+        requested={"edp.vector_db.num_vectors": 50000, "llms.max_new_tokens": 128, "client.concurrency": concurrency},
+        observed={
+            "edp.vector_db.num_vectors": 55312,
+            "llms.max_new_tokens": 128,
+            "client.concurrency": concurrency,
+            "client.tokenizer": "org/tok",
+        },
         results=results or summarize_requests([], duration_s=60),
     )
 
 
 @allure.feature("pysweep")
-def test_a_record_groups_settings_into_deployment_and_client():
+def test_a_record_holds_requested_and_observed_settings_under_the_same_paths():
     record = _record()
     assert list(record) == ["run", "settings", "results"]
     assert record["run"] == {
@@ -160,21 +165,20 @@ def test_a_record_groups_settings_into_deployment_and_client():
         "result_file": "per_case_results/r.csv",
     }
     assert record["settings"] == {
-        "deployment": {"llms": {"max_new_tokens": 128}},
-        "client": {"concurrency": 4, "tokenizer": "org/tok"},
+        "requested": {
+            "edp": {"vector_db": {"num_vectors": 50000}},
+            "llms": {"max_new_tokens": 128},
+            "client": {"concurrency": 4},
+        },
+        "observed": {
+            "edp": {"vector_db": {"num_vectors": 55312}},
+            "llms": {"max_new_tokens": 128},
+            "client": {"concurrency": 4, "tokenizer": "org/tok"},
+        },
     }
-
-
-@allure.feature("pysweep")
-def test_edp_settings_sit_next_to_deployment_and_client():
-    record = run_record(
-        index="1.1", started_at="s", finished_at="f", exit_code=0, result_file="r.csv",
-        deployment={}, client={"client.concurrency": 1},
-        results=summarize_requests([], duration_s=60),
-        edp={"vector_db.num_vectors": 55312},
-    )
-    assert record["settings"]["edp"] == {"vector_db": {"num_vectors": 55312}}
-    assert flatten(record)["settings.edp.vector_db.num_vectors"] == 55312
+    flat = flatten(record)
+    assert flat["settings.requested.edp.vector_db.num_vectors"] == 50000
+    assert flat["settings.observed.edp.vector_db.num_vectors"] == 55312
 
 
 @allure.feature("pysweep")
@@ -219,7 +223,7 @@ def test_the_csv_has_one_dotted_row_per_run(layout):
     sweep.add_run(_record(index="1.2", concurrency=16))
 
     rows = list(csv.DictReader(layout.summary_file.open()))
-    assert [row["settings.client.concurrency"] for row in rows] == ["1", "16"]
+    assert [row["settings.requested.client.concurrency"] for row in rows] == ["1", "16"]
     header = next(csv.reader(layout.summary_file.open()))
     assert header[:9] == [
         "date",
@@ -232,7 +236,7 @@ def test_the_csv_has_one_dotted_row_per_run(layout):
         "metadata.hardware.cpu.family",
         "run.index",
     ]
-    assert "settings.deployment.llms.max_new_tokens" in header
+    assert "settings.observed.llms.max_new_tokens" in header
     assert "results.ttft_s.p90" in header
     assert rows[0]["metadata.commit_info.branch"] == "kkurzacz/pysweep-core"
     assert rows[0]["metadata.hardware.nodes"] == "node-1;node-2"

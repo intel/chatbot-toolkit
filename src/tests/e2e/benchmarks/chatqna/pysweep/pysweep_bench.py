@@ -485,7 +485,8 @@ def main(argv=None):
     client_combinations = config.client_combinations()
     varying_paths = config.varying_paths()
     edp = edp_client() if edp_enabled() else None
-    run_pre_bench(config.pre_bench_settings(), edp)
+    pre_bench = config.pre_bench_settings()
+    run_pre_bench(pre_bench, edp)
 
     layout = prepare_summaries_dir(args.summaries)
     sweep_results = SweepResults(layout, date=utc_now(), metadata=metadata)
@@ -543,9 +544,8 @@ def main(argv=None):
                         finished_at=finished_at,
                         exit_code=error,
                         result_file=sweep_results.pointer(output_file),
-                        deployment=snapshot,
-                        client={**client, "client.tokenizer": tokenizer},
-                        edp=edp_settings,
+                        requested={**pre_bench, **desired, **client},
+                        observed={**edp_settings, **snapshot, **client, "client.tokenizer": tokenizer},
                         results=summarize_requests(
                             read_requests(output_file),
                             duration_to_seconds(str(client["client.duration"])),
