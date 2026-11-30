@@ -7,17 +7,17 @@
 [![Pipelines: ChatQnA · DocSum · AudioQnA](https://img.shields.io/badge/Pipelines-ChatQnA%20%C2%B7%20DocSum%20%C2%B7%20AudioQnA-purple)](docs/deployment/pipelines.md)
 [![Identity: Keycloak](https://img.shields.io/badge/Identity-Keycloak%20OIDC-orange)](https://www.keycloak.org)
 
-**Turn your documents into a governed, production-ready AI assistant on Intel® platforms. Toolkit Manager installs and operates this toolkit.**
+**Turn your documents into a governed, production-ready AI assistant on Intel® Platforms. Toolkit Manager installs and operates this toolkit.**
 
 > Ships the Ansible roles, Helm charts, and composable pipeline definitions that deploy a full RAG application - document ingestion, vector search, reranking, guardrails, chat history, and a web UI - wired into the platform's identity, gateway, storage, and observability.
 
 > [!IMPORTANT]
 > **This repository is not used on its own.**
 > [**Toolkit Manager**](https://github.com/intel/toolkit-manager)
-> installs and operates it. Install the platform first. Toolkit Manager clones this repository to
+> installs and operates it. Toolkit Manager clones this repository to
 > `ext/enterprise.ai-erag/` and brings up the Kubernetes cluster, the platform services
 > (cert-manager, Istio, MetalLB, Envoy Gateway, PostgreSQL, Keycloak,
-> MinIO, observability), and [Intel® Inference Toolkit](https://github.com/intel/inference-toolkit) that this toolkit depends on.
+> SeaweedFS, observability), and [Intel® Inference Toolkit](https://github.com/intel/inference-toolkit) that this toolkit depends on.
 > Every command below runs from the **Toolkit Manager repo root**, not from here.
 
 ---
@@ -37,7 +37,7 @@ Pipelines are composed, not hardcoded. A flavour declares an ordered flow of ste
 - **Integrated, not bolted on** - identity, TLS, object storage, PostgreSQL and Grafana come from the shared platform, so the chatbot is one more governed workload instead of a second stack to operate.
 - **Secure by default** - Pod Security Standards enforcement, Istio ambient mTLS between services, and generated credentials with no secrets in the repo.
 - **Four workloads, one stack** - conversational retrieval (ChatQnA), document summarization (DocSum), voice question answering (AudioQnA), and translation.
-- **Tuned for Intel® platforms** - horizontal pod autoscaling and NUMA-aware CPU pinning through the platform's balloons policy.
+- **Tuned for Intel® Platforms** - horizontal pod autoscaling and NUMA-aware CPU pinning through the platform's balloons policy.
 
 ## Architecture
 
@@ -58,7 +58,7 @@ See the [Architecture reference](docs/reference/architecture.md) for the compone
 **Deploys the RAG stack on a single node with defaults.** In three steps you will have an assistant answering questions about documents you ingest.
 
 > [!NOTE]
-> **Prerequisites:** a host with 60 logical cores (for example, Intel® Xeon®), 128 GB RAM, and 200 GB free disk;
+> **Prerequisites:** a host with 60 logical cores (for example, an Intel® Xeon® processor), 128 GB RAM, and 200 GB free disk;
 > Ubuntu 22.04/24.04; passwordless sudo; internet access; and Hugging Face access to the
 > default models. Full list, including the 32-core limited deployment → [Prerequisites](docs/getting-started/prerequisites.md).
 
@@ -114,12 +114,14 @@ cd ext/enterprise.ai-erag/deployment
 ./scripts/test_connection.sh    # ChatQnA; use test_docsum.sh or test_translation.sh for those flavours
 ```
 
+The last line reads `Test finished successfully`.
+
 ### What you get
 
 | Area | Component | What it gives you |
 |---|---|---|
 | Ingestion | Enhanced Data Preparation (EDP) | Extract, split, and embed documents from the object store or SharePoint, with opt-in scheduled sync |
-| Retrieval | Vector database + reranking | Redis Cluster, PGVector, or Microsoft SQL Server backends, with opt-in per-user access control on the index |
+| Retrieval | Vector database + reranking | Redis Cluster, PGVector, Milvus, or Microsoft SQL Server backends, with opt-in per-user access control on the index |
 | Pipelines | GMC operator + composer | ChatQnA, DocSum, AudioQnA, and translation flows, composed from shared steps |
 | Safety | Guardrail microservices | Query filtering on by default; response filtering via the `output_guard` variant, ingestion filtering via `edp_dp_guard_enabled` |
 | Access | Keycloak OIDC + APISIX | Single sign-on, realm roles per persona, and opt-in per-user document scoping |
@@ -162,6 +164,8 @@ Everything beyond the Quick Start, grouped by task. The [Documentation Index](do
 | Common questions | [FAQ](docs/faq-and-troubleshooting/frequently-asked-questions.md) |
 | Terminology | [Glossary](docs/reference/glossary.md) |
 | Report a problem or send a change | [Contributing](CONTRIBUTING.md) |
+| Questions, bug reports, and feature requests | [GitHub Issues](https://github.com/intel/chatbot-toolkit/issues) |
+| Report a security vulnerability | [Security Policy](SECURITY.md) |
 
 ### Publications
 
@@ -176,10 +180,10 @@ Everything beyond the Quick Start, grouped by task. The [Documentation Index](do
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). Third-party and model notices: [Notices](docs/reference/notices.md).
+Licensed under the [Apache License, Version 2.0](LICENSE). Third-party software, model card, and human rights notices: [Notices](docs/reference/notices.md).
 
 ---
 
-*Intel, the Intel logo, OpenVINO, and Xeon are trademarks of Intel Corporation or its subsidiaries. Other names and brands may be claimed as the property of others.*
+*Intel, the Intel logo, and Xeon are trademarks of Intel Corporation or its subsidiaries. Other names and brands may be claimed as the property of others.*
 
 *&copy; Intel Corporation*

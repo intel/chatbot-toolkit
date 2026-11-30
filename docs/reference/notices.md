@@ -4,7 +4,7 @@
 
 ## Third-party software
 
-This distribution includes third-party software governed by separate license terms, listed in [THIRD-PARTY-PROGRAMS](../../THIRD-PARTY-PROGRAMS). Some components depend on software under non-open-source licenses. If you use or redistribute this software, you are responsible for complying with those licenses.
+This distribution includes third-party software governed by separate license terms, listed in [THIRD-PARTY-PROGRAMS](../../THIRD-PARTY-PROGRAMS). Some components depend on software under licenses that are not open source. If you use or redistribute this software, you are responsible for complying with those licenses.
 
 ## Model card guidance
 

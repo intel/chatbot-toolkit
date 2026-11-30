@@ -119,3 +119,7 @@ Additionally, reduce the model server CPU and memory limits in `env/<name>/model
 ## Next steps
 
 Once prerequisites are met, proceed to [Quickstart](quickstart.md) to deploy Intel® Chatbot Toolkit.
+
+---
+
+*Intel, the Intel logo, and Xeon are trademarks of Intel Corporation or its subsidiaries.*
