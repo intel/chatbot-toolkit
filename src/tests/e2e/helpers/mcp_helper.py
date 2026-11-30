@@ -27,8 +27,8 @@ SESSION_RETRY_DELAY = 15
 
 
 def _is_unauthorized(error: BaseException) -> bool:
-    """True if the error, or any exception nested in an ExceptionGroup, is an HTTP 401."""
-    if isinstance(error, httpx.HTTPStatusError) and error.response is not None:
+    """True for an HTTP 401, also when nested in an ExceptionGroup."""
+    if isinstance(error, httpx.HTTPStatusError):
         return error.response.status_code == 401
     return any(_is_unauthorized(exc) for exc in getattr(error, "exceptions", None) or ())
 
@@ -133,11 +133,6 @@ class McpHelper:
         self._token_provider = McpTokenProvider(
             self.token_url, self._credentials["client_id"], self._credentials["client_secret"]
         )
-        self._loop = None
-        self._thread = None
-        self._session = None
-        self._error = None
-        self._ready = threading.Event()
         self._start_session_with_retry()
 
     def _load_mcp_credentials(self, credentials_file) -> dict[str, str]:
@@ -183,24 +178,15 @@ class McpHelper:
         )
 
     def _start_session_with_retry(self):
-        """Start the MCP session, retrying while the gateway answers 401.
+        """Start the MCP session, retrying 401 past the gateway's 60s JWKS refresh.
 
-        On a fresh deployment Keycloak creates the realm's RS384 signing key with the
-        first token it issues, and the gateway refreshes its JWKS cache only every 60s.
-        A session opened within that window is rejected with 401 although the token is
-        valid, so 401 is retried for longer than the cache interval. Other errors fail
-        immediately.
+        Keycloak creates the RS384 key with the first token, so a 401 just after deploy is transient.
         """
         for attempt in range(1, SESSION_ATTEMPTS + 1):
-            self._loop = None
-            self._thread = None
-            self._session = None
-            self._error = None
-            self._ready = threading.Event()
             try:
                 self._start_session()
             except RuntimeError:
-                if self._error is None or not _is_unauthorized(self._error) or attempt == SESSION_ATTEMPTS:
+                if not _is_unauthorized(self._error) or attempt == SESSION_ATTEMPTS:
                     raise
                 self._thread.join(timeout=5)
                 self._loop.close()
@@ -210,11 +196,7 @@ class McpHelper:
                 )
                 time.sleep(SESSION_RETRY_DELAY)
                 continue
-            if attempt > 1:
-                logger.warning("MCP session initialized on attempt %d/%d after %d 401 response(s)",
-                               attempt, SESSION_ATTEMPTS, attempt - 1)
-            else:
-                logger.info("MCP session initialized on attempt 1/%d", SESSION_ATTEMPTS)
+            logger.info("MCP session initialized on attempt %d/%d", attempt, SESSION_ATTEMPTS)
             return
 
     def _start_session(self):
@@ -224,6 +206,9 @@ class McpHelper:
         complete). Whatever went wrong in the background thread is re-raised here, since a
         bare timeout says nothing about which of token, transport or handshake failed.
         """
+        self._session = None
+        self._error = None
+        self._ready = threading.Event()
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._run_session, daemon=True)
         self._thread.start()
