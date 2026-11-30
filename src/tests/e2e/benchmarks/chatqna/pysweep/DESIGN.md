@@ -37,8 +37,9 @@ benchmark ran.
    benchmark runs — reading *observed* state, not just the value we wrote. Kept
    distinct from **preflight**, which checks config-level preconditions that
    belong to no property (see "Execution flow").
-4. **Record** the observed, resolved configuration alongside each run's results,
-   so "what was tested" is never in doubt.
+4. **Record** both the requested combination and the observed, resolved
+   configuration alongside each run's results, so "what was tested" is never
+   in doubt and runs filter by what was asked for.
 5. **Scale**: adding a new knob = adding one small, self-contained Python class.
 6. **Stay in sync with the deployment.** Every property class has an accompanying
    **e2e test** that exercises its `read()` / `apply()` / `wait_until_ready()`

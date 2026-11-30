@@ -69,4 +69,4 @@ def test_wait_until_idle_gives_up_after_the_timeout():
 @allure.feature("pysweep")
 def test_observed_settings_report_the_ingested_vectors_once_idle():
     edp = Edp([_file("a.pdf", "embedding")], [_file("a.pdf", "ingested", 55312)])
-    assert observed_settings(edp, sleep=lambda s: None) == {"vector_db.num_vectors": 55312}
+    assert observed_settings(edp, sleep=lambda s: None) == {"edp.vector_db.num_vectors": 55312}

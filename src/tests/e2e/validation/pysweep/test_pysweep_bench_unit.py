@@ -322,16 +322,16 @@ def test_sweep_writes_one_summary_row_per_run(monkeypatch, tmp_path):
     rows = list(csv.DictReader(summary_file.open()))
     assert len(rows) == 4
     assert [
-        (r["settings.deployment.llms.max_new_tokens"], r["settings.client.concurrency"])
+        (r["settings.observed.llms.max_new_tokens"], r["settings.requested.client.concurrency"])
         for r in rows
     ] == [("128", "1"), ("128", "16"), ("256", "1"), ("256", "16")]
     assert [r["run.index"] for r in rows] == ["1.1", "1.2", "2.1", "2.2"]
-    assert {r["settings.client.duration"] for r in rows} == {"3m"}
+    assert {r["settings.requested.client.duration"] for r in rows} == {"3m"}
     # FakeBenchmark writes 128,128,0.8,6.9,,200 twice per run.
     assert {r["results.requests.ok"] for r in rows} == {"2"}
     assert {r["results.ttft_s.mean"] for r in rows} == {"0.8"}
     assert {r["results.tpot_s.mean"] for r in rows} == {str(round((6.9 - 0.8) / 127, 6))}
-    assert {r["settings.client.tokenizer"] for r in rows} == {"served/model"}
+    assert {r["settings.observed.client.tokenizer"] for r in rows} == {"served/model"}
     assert {r["metadata.commit_info.sha"] for r in rows} == {COMMIT["sha"]}
     assert {r["metadata.hardware.cpu.family"] for r in rows} == {"SPR"}
     assert {r["metadata.hardware.nodes"] for r in rows} == {"node-1"}
@@ -342,10 +342,13 @@ def test_sweep_writes_one_summary_row_per_run(monkeypatch, tmp_path):
     assert {Path(p).parent.name for p in pointers} == {results.PER_CASE_DIR_NAME}
 
     document = json.loads((tmp_path / "out" / results.RESULTS_FILE_NAME).read_text())
-    assert document["schema_version"] == 2
+    assert document["schema_version"] == results.SCHEMA_VERSION
     assert document["metadata"] == METADATA
     assert [run["run"]["index"] for run in document["runs"]] == ["1.1", "1.2", "2.1", "2.2"]
-    assert document["runs"][0]["settings"]["deployment"] == {"llms": {"max_new_tokens": 128}}
+    requested = document["runs"][0]["settings"]["requested"]
+    assert requested["llms"] == {"max_new_tokens": 128}
+    assert requested["client"]["concurrency"] == 1
+    assert "tokenizer" not in requested["client"]
 
 
 @allure.feature("pysweep")
@@ -824,7 +827,7 @@ def test_summary_records_the_declared_path_not_the_resolved_one(monkeypatch, tmp
 
     summary = tmp_path / results.DEFAULT_SUMMARIES_DIR / results.SUMMARY_FILE_NAME
     rows = list(csv.DictReader(summary.read_text().splitlines()))
-    assert rows[0]["settings.client.question_file"] == "../questions-short.csv"
+    assert rows[0]["settings.requested.client.question_file"] == "../questions-short.csv"
 
 
 @allure.feature("pysweep")
@@ -869,7 +872,7 @@ def test_pre_bench_runs_once_before_the_summaries_and_runs_record_the_observed_e
     edp = object()
     monkeypatch.setattr(psb, "edp_enabled", lambda: True)
     monkeypatch.setattr(psb, "edp_client", lambda: edp)
-    monkeypatch.setattr(psb, "observed_settings", lambda client: {"vector_db.num_vectors": 55312})
+    monkeypatch.setattr(psb, "observed_settings", lambda client: {"edp.vector_db.num_vectors": 55312})
     monkeypatch.setattr(psb, "run_pre_bench", lambda settings, client: events.append(("pre_bench", settings, client is edp)))
     monkeypatch.setattr(psb, "prepare_summaries_dir", lambda root: events.append("summaries") or real_prepare(root))
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
@@ -883,7 +886,8 @@ def test_pre_bench_runs_once_before_the_summaries_and_runs_record_the_observed_e
 
     assert events == [("pre_bench", {"edp.vector_db.num_vectors": 50000}, True), "summaries", "run", "run"]
     document = json.loads((tmp_path / "out" / results.RESULTS_FILE_NAME).read_text())
-    assert {run["settings"]["edp"]["vector_db"]["num_vectors"] for run in document["runs"]} == {55312}
+    assert {run["settings"]["requested"]["edp"]["vector_db"]["num_vectors"] for run in document["runs"]} == {50000}
+    assert {run["settings"]["observed"]["edp"]["vector_db"]["num_vectors"] for run in document["runs"]} == {55312}
 
 
 @allure.feature("pysweep")
@@ -918,7 +922,8 @@ def test_runs_record_no_edp_settings_without_edp(monkeypatch, tmp_path):
 
     assert psb.main(["--sweep", "ignored.yaml", "--summaries", "out"]) == 0
     document = json.loads((tmp_path / "out" / results.RESULTS_FILE_NAME).read_text())
-    assert "edp" not in document["runs"][0]["settings"]
+    assert "edp" not in document["runs"][0]["settings"]["requested"]
+    assert "edp" not in document["runs"][0]["settings"]["observed"]
 
 
 @allure.feature("pysweep")

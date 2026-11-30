@@ -20,7 +20,7 @@ RESULTS_FILE_NAME = "results.json"
 
 PER_CASE_DIR_NAME = "per_case_results"
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 PERCENTILES = (("p50", 0.5), ("p90", 0.9), ("p99", 0.99))
 
 _PRECISION = 6
@@ -240,12 +240,11 @@ def run_record(
     finished_at: str,
     exit_code: int,
     result_file: str,
-    deployment: dict[str, Any],
-    client: dict[str, Any],
+    requested: dict[str, Any],
+    observed: dict[str, Any],
     results: dict[str, Any],
-    edp: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One run's record; ``deployment``/``client``/``edp`` take dotted setting paths."""
+    """One run's record; ``requested``/``observed`` take dotted setting paths."""
     return {
         "run": {
             "index": index,
@@ -254,11 +253,7 @@ def run_record(
             "exit_code": exit_code,
             "result_file": result_file,
         },
-        "settings": {
-            "deployment": nest(deployment),
-            "client": nest({path.removeprefix("client."): value for path, value in client.items()}),
-            **({"edp": nest(edp)} if edp else {}),
-        },
+        "settings": {"requested": nest(requested), "observed": nest(observed)},
         "results": results,
     }
 
