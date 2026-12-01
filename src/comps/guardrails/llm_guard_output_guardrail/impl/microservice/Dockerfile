@@ -5,7 +5,6 @@
 
 ARG python_version=3.11
 ARG python_image_version=${python_version}-slim-trixie
-# Pinned by digest so the base only changes when bumped here.
 ARG python_image_digest=sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 FROM python:${python_image_version}@${python_image_digest}
