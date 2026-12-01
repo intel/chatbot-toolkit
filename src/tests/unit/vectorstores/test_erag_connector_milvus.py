@@ -417,6 +417,28 @@ def test_siblings_pick_nearest_chunk_on_each_side(milvus_env):
     )
 
 
+def test_siblings_decode_metadata_serialised_as_json_string(milvus_env):
+    def row(id_, text, start_index):
+        return {"id": id_, "text": text, "metadata": json.dumps({"file_id": "f1", "start_index": start_index})}
+
+    fake = _siblings_http(
+        {**row(7, "match", 100), "distance": 0.1},
+        [
+            [row(1, "far before", 10), row(2, "just before", 90)],
+            [row(4, "far after", 300), row(3, "just after", 110)],
+        ],
+    )
+    with mock.patch(
+        "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
+        return_value=fake,
+    ):
+        connector = ConnectorMilvus()
+        result = asyncio.run(connector.similarity_search_with_siblings("q", [0.1], k=1))
+
+    assert [doc.text for doc in result.sibling_docs["7"]] == ["just before", "just after"]
+    assert [doc.metadata["start_index"] for doc in result.sibling_docs["7"]] == [90, 110]
+
+
 def test_siblings_preserve_retrieval_filter(milvus_env):
     fake = _siblings_http(
         {"id": 7, "distance": 0.1, "text": "match",
