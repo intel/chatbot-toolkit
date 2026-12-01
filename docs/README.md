@@ -21,7 +21,7 @@ Check your machine meets the bar, then deploy the stack and ingest a document.
 
 | Guide | What it covers |
 |-------|----------------|
-| [Prerequisites](getting-started/prerequisites.md) | RAG hardware sizing, software access, and the limited single-user option |
+| [Prerequisites](getting-started/prerequisites.md) | RAG hardware sizing and software access |
 | [Quick Start](getting-started/quickstart.md) | `init erag` to a working assistant, end to end |
 
 ## Deploy

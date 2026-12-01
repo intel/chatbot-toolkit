@@ -76,8 +76,6 @@ For gated models (Llama, Mistral, Gemma):
 export HF_TOKEN="hf_your_token_here"
 ```
 
-For the limited single-user deployment (32 cores / 64 GB RAM), see [Prerequisites - Deploying on Minimum Hardware](prerequisites.md#deploying-on-minimum-hardware).
-
 ## Step 5 - Deploy
 
 ```bash

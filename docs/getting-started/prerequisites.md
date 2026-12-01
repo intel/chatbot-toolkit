@@ -28,12 +28,9 @@ To deploy Intel® Chatbot Toolkit using Xeon only:
 | Configuration | CPU cores | RAM | Disk | Notes |
 |---|---|---|---|---|
 | Standard minimum | 60 logical cores | 128 GB | 200 GB | Multi-user production workload |
-| Limited single-user | 32 logical cores | 64 GB | 200 GB | Evaluation or dev use only; requires config tuning |
 
 > [!NOTE]
 > Logical cores = hardware threads (vCPUs), not physical cores.
-
-The **limited single-user deployment** (32 cores / 64 GB RAM) is suitable only for evaluation, development, or single-user testing. It requires tuning model resource limits and disabling autoscaling. See [Deploying on Minimum Hardware](#deploying-on-minimum-hardware) below.
 
 ---
 
@@ -62,7 +59,7 @@ For those topics, see:
 
 ## Deploying on Minimum Hardware
 
-When deploying on the minimum hardware configuration (60 logical cores / 128 GB RAM) or the limited single-user configuration (32 logical cores / 64 GB RAM), additional tuning is required.
+When deploying on the minimum hardware configuration (60 logical cores / 128 GB RAM), additional tuning is required.
 
 ### KV cache reduction (required)
 
@@ -92,27 +89,7 @@ Find the models you will deploy and reduce their `VLLM_CPU_KVCACHE_SPACE` settin
 Repeat for every model in `inference_models` (LLM, embedding, reranking).
 
 > [!IMPORTANT]
-> Reducing the KV cache from `10` GB to `1` GB significantly lowers vLLM memory usage but reduces the number of concurrent requests the model can cache. This trade-off is acceptable for evaluation and single-user deployments.
-
-### Limited single-user (32 cores / 64 GB) additional steps
-
-For the **32 logical cores / 64 GB RAM** configuration, also set the following in `env/<name>/config.erag.yaml` before running `install erag`:
-
-```yaml
-hpa_enabled: false                  # disable Horizontal Pod Autoscaling
-kubernetes_cpu_policy: best-effort  # disable NRI CPU pinning
-```
-
-Additionally, reduce the model server CPU and memory limits in `env/<name>/models-rag.yaml`:
-
-```yaml
-  - name: llama3-8b-awq
-    cpu: 16                          # reduced from 32
-    memory: 16Gi                     # reduced from 24Gi
-    replicas: 1                      # single replica only
-    env:
-      VLLM_CPU_KVCACHE_SPACE: "1"
-```
+> Reducing the KV cache from `10` GB to `1` GB significantly lowers vLLM memory usage but reduces the number of concurrent requests the model can cache. This trade-off is acceptable for evaluation deployments.
 
 ---
 
