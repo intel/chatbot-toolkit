@@ -4,6 +4,7 @@
 import asyncio
 import json
 import os
+import re
 from typing import Any, Dict, List, Optional, Union
 
 import urllib3
@@ -75,11 +76,11 @@ class ConnectorMilvus(VectorStoreConnector):
     def __init__(self, batch_size: int = 32):
         self.batch_size = batch_size
         self._pool = None
-        self.collection_name = str(sanitize_env(os.getenv("MILVUS_VECTOR_COLLECTION", "vdb")))
         self.database_name = str(sanitize_env(os.getenv("MILVUS_DB", "default")))
         self.timeout = float(sanitize_env(str(os.getenv("MILVUS_TIMEOUT", 30))))
         vector_schema = self._vector_schema_from_env()
         self.dims = vector_schema["dims"]
+        self.collection_name = self._collection_name_from_env(self.dims)
         self.index_type = vector_schema["algorithm"]
         self.metric_type = vector_schema["distance_metric"]
         self.hnsw_params = vector_schema.get("hnsw_params", {})
@@ -92,6 +93,17 @@ class ConnectorMilvus(VectorStoreConnector):
         except Exception as e:
             logger.error(f"Error initializing Milvus collection: {e}")
             raise
+
+    @staticmethod
+    def _collection_name_from_env(dims: int) -> str:
+        """Like the Redis index name, the default name carries the embedding model and the vector
+        dimension, so a model switch gets a fresh collection and the documents flagged for
+        re-ingestion are not mixed with vectors of the previous model."""
+        explicit = sanitize_env(os.getenv("MILVUS_VECTOR_COLLECTION"))
+        if explicit:
+            return str(explicit)
+        model_name = str(sanitize_env(os.getenv("EMBEDDING_MODEL_NAME", "default"))).lower()
+        return re.sub(r"[^a-z0-9_]", "_", f"vdb_{model_name}_{dims}")
 
     def _vector_schema_from_env(self):
         vector_schema = {
@@ -205,6 +217,7 @@ class ConnectorMilvus(VectorStoreConnector):
     def _ensure_collection(self) -> None:
         state = self._post("/collections/has", self._scoped()) or {}
         if state.get("has"):
+            self._check_collection_dims()
             return
 
         schema = {
@@ -234,6 +247,38 @@ class ConnectorMilvus(VectorStoreConnector):
             tolerate="already exist",
         )
         self._post("/collections/load", self._scoped())
+
+    def _collection_dims(self) -> Optional[int]:
+        description = self._post("/collections/describe", self._scoped()) or {}
+        for field in description.get("fields", []):
+            if field.get("name") != "embedding":
+                continue
+            params = field.get("params") or []
+            if isinstance(params, dict):
+                params = [{"key": k, "value": v} for k, v in params.items()]
+            for param in params:
+                if param.get("key") == "dim":
+                    return int(param["value"])
+        return None
+
+    def _check_collection_dims(self) -> None:
+        """A collection keeps the dimension it was created with. The default name carries the
+        dimension, so a mismatch means MILVUS_VECTOR_COLLECTION points at a collection made for
+        another model: fail at startup rather than on every insert and search."""
+        existing_dims = self._collection_dims()
+        if existing_dims is None:
+            logger.warning(
+                f"Could not read the vector dimension of Milvus collection '{self.collection_name}'; "
+                "skipping the dimension check."
+            )
+            return
+        if existing_dims != self.dims:
+            raise RuntimeError(
+                f"Milvus collection '{self.collection_name}' (db '{self.database_name}') was created with "
+                f"vector dimension {existing_dims}, but VECTOR_DIMS is {self.dims} for embedding model "
+                f"'{os.getenv('EMBEDDING_MODEL_NAME', 'unknown')}'. Unset MILVUS_VECTOR_COLLECTION or point "
+                "it at a new collection, then re-ingest all documents."
+            )
 
     async def add_texts(self, texts, embeddings, metadatas=None):
         try:
