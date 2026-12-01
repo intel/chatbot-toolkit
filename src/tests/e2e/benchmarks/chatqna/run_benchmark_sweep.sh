@@ -154,16 +154,16 @@ TARGET_VECTORS="${TARGET_VECTORS:-1000000}"
 RESULTS_ROOT="${RESULTS_DIR:-}"
 
 # Auto-locate model-manager relative to this script — this file lives at
-# <parent-repo>/ext/enterprise.ai-erag/src/tests/e2e/benchmarks/chatqna/, so
+# <parent-repo>/ext/chatbot-toolkit/src/tests/e2e/benchmarks/chatqna/, so
 # the top-level model-manager entry-point is 7 levels up. Falls back to the
-# canonical checkout under ext/enterprise.ai-inference/model_manager/. The
+# canonical checkout under ext/inference-toolkit/model_manager/. The
 # MODEL_MANAGER env var stays as an escape hatch for non-standard layouts
 # but is not documented as user-facing configuration.
 if [[ -z "${MODEL_MANAGER:-}" ]]; then
     if [[ -x "${SCRIPT_DIR}/../../../../../../../model-manager" ]]; then
         MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../../model-manager"
-    elif [[ -x "${SCRIPT_DIR}/../../../../../../enterprise.ai-inference/model_manager/model-manager" ]]; then
-        MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../enterprise.ai-inference/model_manager/model-manager"
+    elif [[ -x "${SCRIPT_DIR}/../../../../../../inference-toolkit/model_manager/model-manager" ]]; then
+        MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../inference-toolkit/model_manager/model-manager"
     else
         MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../../model-manager"   # keep for the error message below
     fi
@@ -318,7 +318,7 @@ check_prerequisites() {
     if [[ ! -x "$MODEL_MANAGER" ]]; then
         log_error "model-manager CLI not found. Auto-detection looked for:"
         log_error "  ${SCRIPT_DIR}/../../../../../../../model-manager"
-        log_error "  ${SCRIPT_DIR}/../../../../../../enterprise.ai-inference/model_manager/model-manager"
+        log_error "  ${SCRIPT_DIR}/../../../../../../inference-toolkit/model_manager/model-manager"
         log_error "This script expects the Toolkit Manager repo layout."
         errors=$((errors + 1))
     else
