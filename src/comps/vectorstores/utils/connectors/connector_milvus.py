@@ -416,8 +416,11 @@ class ConnectorMilvus(VectorStoreConnector):
             )) or []
             if not rows:
                 continue
-            rows.sort(key=lambda row: int((row.get("metadata") or {}).get("start_index", 0)))
-            sibling = self._convert_to_text_doc(rows[-1] if pick_last else rows[0])
+            docs = sorted(
+                (self._convert_to_text_doc(row) for row in rows),
+                key=lambda doc: int(doc.metadata.get("start_index", 0)),
+            )
+            sibling = docs[-1] if pick_last else docs[0]
             sibling.metadata["vector_distance"] = -1
             siblings.append(sibling)
         return siblings
