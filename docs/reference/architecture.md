@@ -6,7 +6,7 @@ This doc covers what the toolkit deploys, how its components compose into a work
 
 ## Integration with Toolkit Manager
 
-Toolkit Manager clones this repo into its own `ext/enterprise.ai-erag/` at runtime and auto-discovers its contributions:
+Toolkit Manager clones this repo into its own `ext/chatbot-toolkit/` at runtime and auto-discovers its contributions:
 
 | File | Purpose |
 |------|---------|

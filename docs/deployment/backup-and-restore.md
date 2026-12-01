@@ -93,7 +93,7 @@ Or drive the round trip through the three lifecycle stages, which assert what a 
 restore does not otherwise prove:
 
 ```bash
-cd ext/enterprise.ai-erag/src
+cd ext/chatbot-toolkit/src
 SCENARIO=backup-restore CLUSTER_STATE=before-backup tox -e e2e-scenario
 #   … run the backup above …
 SCENARIO=backup-restore CLUSTER_STATE=after-backup  tox -e e2e-scenario
