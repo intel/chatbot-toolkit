@@ -87,7 +87,7 @@ redis-cluster:
     enabled: true
     image:
       repository: oliver006/redis_exporter
-      tag: v1.80.0
+      tag: v1.99.0
       pullPolicy: IfNotPresent
     resources:
       requests:
@@ -108,7 +108,7 @@ redis-cluster:
   redis:
     image:
       repository: redis
-      tag: 8.2.2
+      tag: 8.2.11
       pullPolicy: IfNotPresent
     readinessProbe:
       enabled: false
