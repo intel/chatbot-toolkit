@@ -1,6 +1,6 @@
 module erag.intel.com/gmc
 
-go 1.26.9
+go 1.26.11
 
 require (
 	github.com/MrAlias/otlpr v0.4.0
