@@ -37,7 +37,7 @@ jobs:
     name: "Summarization"
     needs: build-and-scan
     if: always()
-    runs-on: intel-ubuntu-default
+    runs-on: intel-ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Harden the runner (audit all outbound calls)
