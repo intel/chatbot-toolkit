@@ -3,7 +3,7 @@
 
 image:
   repository: redis
-  tag: "8.2.2"
+  tag: "8.2.11"
   pullPolicy: IfNotPresent
 
 # Password is managed by Ansible in edp-redis-secret

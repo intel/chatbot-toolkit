@@ -1,6 +1,6 @@
 ---
 # =============================================================================
-# Pipeline defaults — fetched via: toolkit_manager.sh init erag --flavour docsum
+# Pipeline defaults — fetched via: toolkit_manager.sh init chatbot --flavour docsum
 # =============================================================================
 
 # --- Container images ---
@@ -38,6 +38,6 @@ backup_enabled: false
 # upgrade_backup_max_age_hours: 6      # how fresh a backup the upgrade gate demands
 
 # --- Path overrides (paths inside the ext repo) ---
-deployment_dir: "{{ playbook_dir }}/../ext/enterprise.ai-erag/deployment"
+deployment_dir: "{{ playbook_dir }}/../ext/chatbot-toolkit/deployment"
 components_dir: "{{ deployment_dir }}/components"
 pipelines_dir: "{{ deployment_dir }}/pipelines/"

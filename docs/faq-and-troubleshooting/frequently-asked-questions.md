@@ -10,15 +10,15 @@ Short answers with links to the full detail. New here? Read [Meet Intel® Chatbo
 
 ### What is Intel® Chatbot Toolkit?
 
-A complete retrieval-augmented generation application you deploy on your own hardware: document ingestion, vector search, retrieval pipelines, guardrails, chat UI, single sign-on, and dashboards. [Toolkit Manager](https://github.com/intel/toolkit-manager) installs and operates it. The install target is `erag`. See [Meet](../overview/meet.md).
+A complete retrieval-augmented generation application you deploy on your own hardware: document ingestion, vector search, retrieval pipelines, guardrails, chat UI, single sign-on, and dashboards. [Toolkit Manager](https://github.com/intel/toolkit-manager) installs and operates it. The install target is `chatbot`. See [Meet](../overview/meet.md).
 
 ### Which repository do I clone?
 
-Clone `github.com/intel/toolkit-manager` and run every command from its root. `init erag` clones this repository into `ext/enterprise.ai-erag` at a pinned revision. You never clone this repository directly to deploy it.
+Clone `github.com/intel/toolkit-manager` and run every command from its root. `init chatbot` clones this repository into `ext/chatbot-toolkit` at a pinned revision. You never clone this repository directly to deploy it.
 
 ### Do I have to install the platform before Intel® Chatbot Toolkit?
 
-No. `install erag` pulls its dependencies automatically, in order: infrastructure, the platform services, Intel® Inference Toolkit, then Intel® Chatbot Toolkit. Installing the platform first is optional and useful only when you want to confirm model serving works before adding the chatbot. See [Quick Start](../getting-started/quickstart.md).
+No. `install chatbot` pulls its dependencies automatically, in order: infrastructure, the platform services, Intel® Inference Toolkit, then Intel® Chatbot Toolkit. Installing the platform first is optional and useful only when you want to confirm model serving works before adding the chatbot. See [Quick Start](../getting-started/quickstart.md).
 
 ### How long does a deployment take?
 
@@ -26,7 +26,7 @@ Intel® Chatbot Toolkit itself takes 20 to 30 minutes once the platform is up. A
 
 ### What hardware do I need?
 
-On top of the platform: 60 logical cores, 128 GB RAM, and 200 GB disk for a multi-user workload. A limited single-user configuration runs on 32 logical cores and 64 GB RAM for evaluation only, and requires tuning. See [Prerequisites](../getting-started/prerequisites.md).
+On top of the platform: 60 logical cores, 128 GB RAM, and 200 GB disk for a multi-user workload. See [Prerequisites](../getting-started/prerequisites.md).
 
 ### Do I need a GPU or an accelerator?
 
@@ -46,7 +46,7 @@ Only for gated models such as Llama, Mistral, or Gemma. Export `HF_TOKEN` before
 
 ### What is the difference between a flavour, a pipeline type, and a variant?
 
-A **flavour** is the preset that `init erag --flavour <name>` seeds your configuration from. A **pipeline type** is the service graph that gets composed (`chatqna`, `docsum`, `translation`). A **variant** modifies that graph, for example inserting a query-rewrite step. See [Pipelines](../deployment/pipelines.md).
+A **flavour** is the preset that `init chatbot --flavour <name>` seeds your configuration from. A **pipeline type** is the service graph that gets composed (`chatqna`, `docsum`, `translation`). A **variant** modifies that graph, for example inserting a query-rewrite step. See [Pipelines](../deployment/pipelines.md).
 
 ### Which flavours are available?
 
@@ -58,11 +58,11 @@ No. One pipeline is deployed at a time. Switching re-composes the service graph 
 
 ### How do I switch pipelines after installing?
 
-Edit `pipeline_type` and `pipeline_variant` in `env/<name>/config.erag.yaml`, then re-run `install erag`. You do not re-run `init`.
+Edit `pipeline_type` and `pipeline_variant` in `env/<name>/config.chatbot.yaml`, then re-run `install chatbot`. You do not re-run `init`.
 
-### Why does `init erag --flavour` refuse to run on an environment I already created?
+### Why does `init chatbot --flavour` refuse to run on an environment I already created?
 
-To protect edits you have already made to the configuration. Either use a fresh `--env`, or delete `env/<name>/config.erag.yaml` to reseed it from the flavour.
+To protect edits you have already made to the configuration. Either use a fresh `--env`, or delete `env/<name>/config.chatbot.yaml` to reseed it from the flavour.
 
 ### Which vector databases are supported?
 
@@ -70,11 +70,11 @@ To protect edits you have already made to the configuration. Either use a fresh 
 
 ### How do I change the LLM, embedding, or reranking model?
 
-List the models under `inference_models` in `env/<name>/config.erag.yaml`. Each entry must exist in `env/<name>/models-rag.yaml`. See [Models](../configuration/models.md).
+List the models under `inference_models` in `env/<name>/config.chatbot.yaml`. Each entry must exist in `env/<name>/models-rag.yaml`. See [Models](../configuration/models.md).
 
 ### Do I need to deploy models manually with `model-manager`?
 
-No. `install erag` deploys the models declared in `inference_models` through its own step, sizes them, and undeploys models that are no longer needed when you switch pipelines.
+No. `install chatbot` deploys the models declared in `inference_models` through its own step, sizes them, and undeploys models that are no longer needed when you switch pipelines.
 
 ### What happens if I change the embedding model after ingesting documents?
 
@@ -82,7 +82,7 @@ Embedding dimensions change and the existing index is not rebuilt automatically,
 
 ### Where do my settings live, and why do nested keys not work?
 
-Everything is under `env/<name>/`: `config.erag.yaml` for chatbot settings, `global_config.yaml` for platform settings, `models-rag.yaml` for the model catalog. The override surface is flat because files are merged shallowly; a nested dictionary replaces the role default instead of merging into it. See [Configuration](../configuration/configuration.md).
+Everything is under `env/<name>/`: `config.chatbot.yaml` for chatbot settings, `global_config.yaml` for platform settings, `models-rag.yaml` for the model catalog. The override surface is flat because files are merged shallowly; a nested dictionary replaces the role default instead of merging into it. See [Configuration](../configuration/configuration.md).
 
 ### Can I keep several deployments side by side?
 
@@ -126,11 +126,11 @@ Yes, through the Model Context Protocol gateway. It is off by default; set `mcp_
 
 ### How do I check that the deployment is healthy?
 
-`./toolkit_manager.sh status --env <name>` for namespaces, pods, and endpoints, and `./toolkit_manager.sh validate erag --env <name>` for health checks. The pipeline test scripts under `ext/enterprise.ai-erag/deployment/scripts/` send a real request.
+`./toolkit_manager.sh status --env <name>` for namespaces, pods, and endpoints, and `./toolkit_manager.sh validate chatbot --env <name>` for health checks. The pipeline test scripts under `ext/chatbot-toolkit/deployment/scripts/` send a real request.
 
 ### Where are the logs?
 
-Installer and Ansible logs are in `env/<name>/logs/`, for example `install-erag-*.log`. Service logs are in Loki and browsable from Grafana. See [Telemetry](../configuration/telemetry.md).
+Installer and Ansible logs are in `env/<name>/logs/`, for example `install-chatbot-*.log`. Service logs are in Loki and browsable from Grafana. See [Telemetry](../configuration/telemetry.md).
 
 ### What can I see in Grafana?
 
@@ -142,11 +142,11 @@ Yes. Installs are idempotent, so re-running continues rather than duplicating wo
 
 ### How does it scale under load?
 
-Horizontal Pod Autoscaling is enabled by default (`hpa_enabled: true`) and disabled for minimum-hardware deployments. Per-step resources, replica sizing, and vector-database tuning are in [Performance](../configuration/performance.md).
+Horizontal Pod Autoscaling is enabled by default (`hpa_enabled: true`). Per-step resources, replica sizing, and vector-database tuning are in [Performance](../configuration/performance.md).
 
 ### How do I remove it?
 
-`teardown erag` removes Intel® Chatbot Toolkit in reverse order and undeploys its models, leaving the cluster, the platform, and Intel® Inference Toolkit running. `teardown infrastructure` removes the cluster and everything on it. Teardown is environment-scoped: use the same `--env` you installed with.
+`teardown chatbot` removes Intel® Chatbot Toolkit in reverse order and undeploys its models, leaving the cluster, the platform, and Intel® Inference Toolkit running. `teardown infrastructure` removes the cluster and everything on it. Teardown is environment-scoped: use the same `--env` you installed with.
 
 ### Will switching models or pipelines re-download the weights?
 
@@ -154,7 +154,7 @@ No. Weights stay on the `model-store` persistent volume, so a model that comes b
 
 ### Can I use my own container registry?
 
-Yes. Build the component images and point `registry` and `tag` in `config.erag.yaml` at your registry. See [Building Images](../configuration/images.md).
+Yes. Build the component images and point `registry` and `tag` in `config.chatbot.yaml` at your registry. See [Building Images](../configuration/images.md).
 
 ### Something is broken and none of this covers it.
 

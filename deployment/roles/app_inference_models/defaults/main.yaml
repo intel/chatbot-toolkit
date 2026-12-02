@@ -94,7 +94,7 @@ inference_undeploy_confirm_delay: 5
 inference_auto_size: true
 
 # Path to the replica calculator (bundled with this repo).
-inference_calc_replicas_script: "{{ playbook_dir }}/../ext/enterprise.ai-erag/deployment/scripts/calculate_replicas.py"
+inference_calc_replicas_script: "{{ deployment_dir }}/scripts/calculate_replicas.py"
 
 # Baseline CPU per role — used only if env/local/models.yaml has no `cpu:` for
 # the matching model (the catalog values normally win).

@@ -1,43 +1,43 @@
 # Architecture
 
-Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The toolkit deploys RAG pipelines, microservices, and a UI onto the platform's Kubernetes, Istio mesh, PostgreSQL, and Keycloak/LiteLLM. `erag` is the install target name.
+Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The toolkit deploys RAG pipelines, microservices, and a UI onto the platform's Kubernetes, Istio mesh, PostgreSQL, and Keycloak/LiteLLM. `chatbot` is the install target name.
 
 This doc covers what the toolkit deploys, how its components compose into a working RAG application, and how it uses Intel® Inference Toolkit and the platform underneath.
 
 ## Integration with Toolkit Manager
 
-Toolkit Manager clones this repo into its own `ext/enterprise.ai-erag/` at runtime and auto-discovers its contributions:
+Toolkit Manager clones this repo into its own `ext/chatbot-toolkit/` at runtime and auto-discovers its contributions:
 
 | File | Purpose |
 |------|---------|
-| `deployment/components.yaml` | Registers 15 `app_*` components in the `erag` install target with dependency order |
-| `deployment/pipelines/<flavour>/config.yaml` | Per-flavour baseline config, seeded to `env/<name>/config.erag.yaml` by `init erag --flavour <flavour>` |
+| `deployment/components.yaml` | Registers 15 `app_*` components in the `chatbot` install target with dependency order |
+| `deployment/pipelines/<flavour>/config.yaml` | Per-flavour baseline config, seeded to `env/<name>/config.chatbot.yaml` by `init chatbot --flavour <flavour>` |
 | `deployment/roles/` | 21 Ansible roles (15 in the component registry + 6 helpers) |
 | `deployment/components/` | Helm charts per component (apisix, audio, chat_history, edp, ferretdb, fingerprint, gmc, hpa, mcp_gateway, nats, postgresql, ui, utils, vector_databases) |
 | `deployment/pipelines/` | 5 pipeline flavours: `chatqna`, `docsum`, `audioqna`, `translation`, `pl_chatqna` |
 
-The installer adds `deployment/roles/` to `ANSIBLE_ROLES_PATH`, merges `components.yaml` into the component registry, and loads `config.erag.yaml` via `-e @...`.
+The installer adds `deployment/roles/` to `ANSIBLE_ROLES_PATH`, merges `components.yaml` into the component registry, and loads `config.chatbot.yaml` via `-e @...`.
 
 ### Commands
 
 ```bash
 # Initialize a RAG environment (from Toolkit Manager repo root)
-./toolkit_manager.sh init erag --env myenv
+./toolkit_manager.sh init chatbot --env myenv
 
 # Install Intel® Chatbot Toolkit (requires Intel® Inference Toolkit already installed)
-./toolkit_manager.sh install erag --env myenv
+./toolkit_manager.sh install chatbot --env myenv
 
 # Check status
 ./toolkit_manager.sh status --env myenv
-./toolkit_manager.sh validate erag --env myenv
+./toolkit_manager.sh validate chatbot --env myenv
 ```
 
 ## Installer targets
 
-`install erag` depends on the `platform` and `inference` installer targets. `inference` is Intel® Inference Toolkit. `erag` is Intel® Chatbot Toolkit:
+`install chatbot` depends on the `platform` and `inference` installer targets. `inference` is Intel® Inference Toolkit. `chatbot` is Intel® Chatbot Toolkit:
 
 ```
-infrastructure  →  platform  →  inference  →  erag
+infrastructure  →  platform  →  inference  →  chatbot
                    (Istio,      (KServe,      (RAG app,
                     Keycloak,    vLLM,         pipelines,
                     CNPG,        Envoy AI      vector DB,
@@ -50,7 +50,7 @@ At install time Toolkit Manager resolves these dependencies and deploys layers i
 
 15 components registered in `deployment/components.yaml`, executed in dependency order.
 
-The **Enabled** column is the fallback in `components.yaml`, used only when nothing sets the toggle. Every shipped flavour's `config.yaml` turns on `vector_databases`, `chat_history`, `edp`, `ui`, `hpa` and `mcp`, so a default `init erag --flavour chatqna` deploys all of them. The fallback matters when you write your own config or explicitly disable a component.
+The **Enabled** column is the fallback in `components.yaml`, used only when nothing sets the toggle. Every shipped flavour's `config.yaml` turns on `vector_databases`, `chat_history`, `edp`, `ui`, `hpa` and `mcp`, so a default `init chatbot --flavour chatqna` deploys all of them. The fallback matters when you write your own config or explicitly disable a component.
 
 | Component | Enabled (registry fallback) | Depends on | Purpose |
 |-----------|-------------------|------------|---------|
@@ -143,7 +143,7 @@ At install time `deployment/scripts/compose_pipeline.py` composes the selected p
 
 **Variants** (chatqna only): `output_guard`, `query-rewrite`, `retrieve-rerank`, `upload`.
 
-Only one pipeline runs at a time. Switching requires changing `pipeline_type` and `pipeline_variant` in `config.erag.yaml` and re-running `install erag`.
+Only one pipeline runs at a time. Switching requires changing `pipeline_type` and `pipeline_variant` in `config.chatbot.yaml` and re-running `install chatbot`.
 
 ## Enhanced Data Preparation (EDP)
 
@@ -174,7 +174,7 @@ Each app is packaged as `docker.io/intel/chatbot-toolkit-<app>-ui` and deployed 
 
 The MCP gateway (`src/mcp_gateway/`) exposes Model Context Protocol endpoints backed by the RAG pipeline. Built with FastMCP, it proxies tool calls to the pipeline and returns structured responses.
 
-Enabled via `mcp_enabled: true` in `config.erag.yaml`. Requires `app_edp` and `app_keycloak_config`.
+Enabled via `mcp_enabled: true` in `config.chatbot.yaml`. Requires `app_edp` and `app_keycloak_config`.
 
 ## Namespaces
 
@@ -222,7 +222,7 @@ See [Telemetry](../configuration/telemetry.md) for login and dashboard details.
 
 ## Deployment Sequence
 
-At `install erag`:
+At `install chatbot`:
 
 1. **app_inference_models**: Deploys embedding, reranking, LLM models via `model-manager`, waits for `Ready`
 2. **app_pre_install**: Creates namespaces, RBAC, secrets, labels namespaces for Istio

@@ -8,7 +8,7 @@ This matters when your documents already live somewhere: pointing EDP at an exis
 
 ## Storage backends
 
-Set `edp_storage_type` in `env/<name>/config.erag.yaml`:
+Set `edp_storage_type` in `env/<name>/config.chatbot.yaml`:
 
 | Backend | When to use |
 |---------|-------------|
@@ -90,7 +90,7 @@ ontap_s3_port: "443"                # default: 443
 ontap_s3_tls: true                  # default: true
 ```
 
-Set the following in `env/<name>/config.erag.yaml`:
+Set the following in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 edp_s3_compatible_access_key_id: "<access-key>"
@@ -102,7 +102,7 @@ edp_s3_compatible_secret_access_key: "<secret-key>"
 Deploy or redeploy:
 
 ```bash
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
 The installer prints the derived values at install time so a deployment can be read back from the log.
@@ -138,7 +138,7 @@ The following values are automatically computed by `roles/app_edp/tasks/ontap_s3
 To use `ca` mode:
 
 1. Place the CA certificate in PEM format on the installer host
-2. Set in `env/<name>/config.erag.yaml`:
+2. Set in `env/<name>/config.chatbot.yaml`:
 
    ```yaml
    edp_ontap_s3_tls_mode: "ca"
@@ -165,13 +165,13 @@ To use `ca` mode:
 - **Which gateway listener serves the S3 host.** The platform's dedicated S3 listener when it exists (it keeps signed paths intact); EDP then only records the host grant. Otherwise EDP publishes the host through the platform's gateway contract (`roles/gateway`, `publish.yaml`) as `ontap-s3` (namespace `edp`) or `seaweedfs-s3` (namespace `seaweedfs`), and the platform picks the mechanism: its own ListenerSet and certificate on a gateway that serves ListenerSets, a host grant on the shared `*.<base_domain_name>` listener otherwise, or the `/s3` path on the apex host in `routing_mode: path`. Those listeners use Envoy's default path normalization, so the key limitation above applies to them. The SeaweedFS admin UI is published the same way (`seaweedfs-admin`, `/seaweedfs` in path mode).
 - **No ONTAP-side provisioning.** The object-store server, the bucket, and the S3 user must exist, and the access keys are inputs. Nothing here creates them.
 
-For the complete end-to-end flow (from `configure` through `init erag` to `install erag`), array-side prerequisites, and the `ontap_*` values themselves, see `docs/NETAPP_ONTAP.md` in Toolkit Manager repository.
+For the complete end-to-end flow (from `configure` through `init chatbot` to `install chatbot`), array-side prerequisites, and the `ontap_*` values themselves, see `docs/NETAPP_ONTAP.md` in Toolkit Manager repository.
 
 ---
 
 ## Scheduled synchronization
 
-S3-compatible storage without SQS event notifications requires scheduled synchronization to detect new files. Enable it in `env/<name>/config.erag.yaml`:
+S3-compatible storage without SQS event notifications requires scheduled synchronization to detect new files. Enable it in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 edp_scheduled_sync_enabled: true
