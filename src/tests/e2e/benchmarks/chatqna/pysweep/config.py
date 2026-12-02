@@ -129,7 +129,7 @@ class RunConfig(_StrictModel):
     # kr8s/httpx logs a '101 Switching Protocols' line for every port-forwarded request.
     display_kubernetes_client_logs: bool = False
     metadata: bool = True
-    load_client: Literal["threads", "processes"] = "threads"
+    load_client: Literal["threads", "processes"] = "processes"
 
 
 class SweepConfig(_StrictModel):

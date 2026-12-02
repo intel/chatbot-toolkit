@@ -388,6 +388,7 @@ def _passthrough_provision(benchmark_args, workers=1):
 
 def _install_fake_benchmark(monkeypatch, fake):
     monkeypatch.setattr(psb, "benchmark", fake)
+    monkeypatch.setattr(psb, "benchmark_async", fake)
 
 
 @allure.feature("pysweep")
@@ -1063,3 +1064,36 @@ def test_load_parameters_line_names_the_derived_tokenizer():
         BenchmarkClientArgs.from_settings(cfg.client_combinations()[0]).snapshot()
     )
     assert "tokenizer" not in block
+
+
+@allure.feature("pysweep")
+@pytest.mark.parametrize("load_client, expected", [(None, "benchmark_async"), ("threads", "benchmark")])
+def test_load_client_picks_the_module_and_is_recorded(monkeypatch, tmp_path, load_client, expected):
+    monkeypatch.chdir(tmp_path)
+    used = []
+
+    def fake_for(name):
+        class _Named(FakeBenchmark):
+            def run_benchmark(self, args, output_file=None):
+                used.append(name)
+                return super().run_benchmark(args, output_file=output_file)
+        return _Named()
+
+    run_config = psb.load_run_config({"load_client": load_client} if load_client else {})
+    cfg = load_config(_client())
+    monkeypatch.setattr(psb, "load_config", lambda _: cfg)
+    monkeypatch.setattr(psb, "load_run_config", lambda _: run_config)
+    monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
+    monkeypatch.setattr(psb, "default_transport", lambda: None)
+    monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
+    monkeypatch.setattr(psb, "benchmark", fake_for("benchmark"))
+    monkeypatch.setattr(psb, "benchmark_async", fake_for("benchmark_async"))
+
+    assert psb.main(["--sweep", "ignored.yaml", "--summaries", "out"]) == 0
+    assert set(used) == {expected}
+    run = json.loads((tmp_path / "out" / results.RESULTS_FILE_NAME).read_text())["runs"][0]
+    recorded = run_config.load_client
+    assert run["settings"]["requested"]["client"]["load_client"] == recorded
+    assert run["settings"]["observed"]["client"]["load_client"] == recorded

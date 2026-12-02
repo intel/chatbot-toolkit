@@ -53,7 +53,8 @@ benchmark ran.
 ## Non-goals (initial version)
 
 - ~~Running the benchmark itself~~ — since implemented: `pysweep_bench.py` drives
-  the load too, reusing `benchmark.py` unchanged rather than replacing it. The
+  the load too, with `benchmark_async.py` (same options and CSV as `benchmark.py`,
+  which stays selectable through `load_client`). The
   reason is provenance: only the runner knows which configuration produced which
   result CSV, so only it can write the summary row (see "Execution flow").
 - More than the two planes described below (env-var / helm-values knobs are

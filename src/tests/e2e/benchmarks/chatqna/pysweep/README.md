@@ -18,7 +18,7 @@ environment gotchas.
 
 | Path | What it is |
 |---|---|
-| `pysweep_bench.py` | Sweep runner: load config → apply/converge/verify each deployment combination → run one load test per client combination, reusing `benchmark.py`. |
+| `pysweep_bench.py` | Sweep runner: load config → apply/converge/verify each deployment combination → run one load test per client combination with `benchmark_async.py` (or `benchmark.py`, see `load_client`). |
 | `config.py` | Pydantic-validated configs: `load_config()` / `SweepConfig` (+ the `deployment_combinations()` and `client_combinations()` cartesian `product` expansions) and `load_run_config()` / `RunConfig`. |
 | `results.py` | Run records, `results.json` and the summary CSV. |
 | `client_args.py` | Adapter mirroring `benchmark.py`'s CLI options as sweep knobs. Not properties — no plane, nothing to apply or read back; see below. |
@@ -167,7 +167,7 @@ for each deployment combination:      # outer — costs a rollout
     apply / wait / verify  (once)
     tokenizer = observed served model  # -m, derived once per combination
     for each client combination:      # inner — costs one more load test
-        run benchmark.py
+        run benchmark_async.py           # or benchmark.py, per load_client
         log the run's record as YAML; add it to results.json and the summary CSV
 ```
 
@@ -190,8 +190,9 @@ The example config's `2 max_new_tokens x 3 concurrency` is 6 load tests behind
 `pysweep_bench.py` runs the ChatQNA benchmark once per (deployment, client)
 combination pair. For each deployment combination it applies the declared
 properties, waits for convergence, verifies the **observed** state, records the
-snapshot of what was tested, then reuses `benchmark.py` unchanged to run one load
-test per client combination.
+snapshot of what was tested, then runs one load test per client combination with
+`benchmark_async.py`, which takes `benchmark.py`'s options and writes the same
+CSV (`load_client: threads` in the run config uses `benchmark.py` itself).
 
 There are two separate configs:
 
