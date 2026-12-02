@@ -114,6 +114,8 @@ spec:
               name: user-cache
             - mountPath: /home/user/.config
               name: user-config
+            - mountPath: /home/user/.triton
+              name: user-triton
             - mountPath: /dev/shm
               name: dshm
       volumes:
@@ -122,6 +124,8 @@ spec:
         - name: user-cache
           emptyDir: {}
         - name: user-config
+          emptyDir: {}
+        - name: user-triton
           emptyDir: {}
         - name: dshm
           emptyDir:
