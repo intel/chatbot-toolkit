@@ -30,6 +30,8 @@ DEFAULT_CACHE_DIR = Path.home() / ".cache" / "pysweep" / "seed"
 DOWNLOAD_TIMEOUT_S = 600
 DOWNLOAD_ATTEMPTS = 3
 DOWNLOAD_RETRY_DELAY_S = 10.0
+# Wikimedia answers requests' default User-Agent with 403.
+USER_AGENT = "pysweep-seed/1.0 (ChatQnA benchmark vector DB seeding)"
 # EDP processes two files at a time, so pairs keep it busy without queueing.
 WIKI_BATCH = 2
 
@@ -49,7 +51,9 @@ def upload(edp, path: Path) -> None:
 
 
 def _fetch(url: str, partial: Path) -> None:
-    with requests.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT_S) as response:
+    with requests.get(
+        url, headers={"User-Agent": USER_AGENT}, stream=True, timeout=DOWNLOAD_TIMEOUT_S
+    ) as response:
         if response.status_code != 200:
             raise SeedError(f"Download of {url} failed: HTTP {response.status_code}")
         with partial.open("wb") as handle:

@@ -147,9 +147,11 @@ class _Download:
     def __init__(self, *outcomes):
         self.outcomes = list(outcomes)
         self.urls = []
+        self.headers = []
 
-    def __call__(self, url, stream=True, timeout=None):
+    def __call__(self, url, headers=None, stream=True, timeout=None):
         self.urls.append(url)
+        self.headers.append(headers)
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -199,3 +201,12 @@ def test_unavailable_documents_are_skipped(tmp_path, monkeypatch, caplog):
         documents = seed_module.relevant_documents(tmp_path / "cache", sleep=lambda s: None)
     assert [path.name for path in documents] == ["a.pdf", "c.pdf"]
     assert "Seeding without 1 of 3 documents: b.txt" in caplog.text
+
+
+@allure.feature("pysweep")
+def test_downloads_send_a_descriptive_user_agent(tmp_path, monkeypatch):
+    fake = _Download(200)
+    monkeypatch.setattr(seed_module.requests, "get", fake)
+    seed_module.download("http://example/doc.pdf", tmp_path / "doc.pdf", sleep=lambda s: None)
+    assert fake.headers == [{"User-Agent": seed_module.USER_AGENT}]
+    assert not seed_module.USER_AGENT.startswith("python-requests")
