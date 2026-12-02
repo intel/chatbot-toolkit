@@ -167,13 +167,23 @@ class K8sHelper:
         )
 
     def get_pod_logs(self, namespace, label_selector, since_seconds=None):
-        """Get logs from all pods matching a label selector"""
+        """Get logs from all pods matching a label selector.
+
+        Pods whose container has not started yet are skipped; the log API answers them with
+        400 "is waiting to start".
+        """
         all_logs = []
         for pod in kr8s.get("pods", namespace=namespace, label_selector=label_selector):
             kwargs = {}
             if since_seconds:
                 kwargs["since_seconds"] = since_seconds
-            log_lines = list(pod.logs(**kwargs))
+            try:
+                log_lines = list(pod.logs(**kwargs))
+            except kr8s.ServerError as e:
+                if "is waiting to start" not in str(e):
+                    raise
+                logger.info(f"Skipping logs of pod '{pod.name}', its container has not started yet: {e}")
+                continue
             all_logs.append({"pod": pod.name, "logs": "\n".join(log_lines)})
         return all_logs
 
