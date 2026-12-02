@@ -8,7 +8,7 @@ Everything you need before Toolkit Manager installs Intel® Chatbot Toolkit on t
 
 ## Platform prerequisites
 
-Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The install target is `erag`. The platform provides Kubernetes, storage, observability, model serving, and authentication before the chatbot can be deployed.
+Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The install target is `chatbot`. The platform provides Kubernetes, storage, observability, model serving, and authentication before the chatbot can be deployed.
 
 > [!NOTE]
 > The platform prerequisites (OS, storage backends, node configuration, and SSH setup) are owned by Toolkit Manager. See:
@@ -37,7 +37,7 @@ To deploy Intel® Chatbot Toolkit using Xeon only:
 ## Software prerequisites
 
 > [!IMPORTANT]
-> Gated models fail to deploy with an authorization error, not a clear message about the token. If you plan to serve Llama, Mistral, or Gemma, export `HF_TOKEN` **before** running `install erag`.
+> Gated models fail to deploy with an authorization error, not a clear message about the token. If you plan to serve Llama, Mistral, or Gemma, export `HF_TOKEN` **before** running `install chatbot`.
 
 - **Hugging Face model access:** Ensure you have the necessary access to download and use the models your deployment will serve. Gated models (Llama, Mistral, Gemma) require a [Hugging Face token](https://huggingface.co/settings/tokens) exported as `HF_TOKEN` before install.
 
@@ -65,7 +65,7 @@ When deploying on the minimum hardware configuration (60 logical cores / 128 GB 
 
 Model servers cache key-value pairs during inference. The default cache size (`10` GB) must be reduced to `1` GB for minimum-hardware deployments.
 
-Edit the model catalog **after** running `init erag` (it creates the catalog at `env/<name>/models-rag.yaml`):
+Edit the model catalog **after** running `init chatbot` (it creates the catalog at `env/<name>/models-rag.yaml`):
 
 ```bash
 nano env/<name>/models-rag.yaml
@@ -89,7 +89,7 @@ Find the models you will deploy and reduce their `VLLM_CPU_KVCACHE_SPACE` settin
 Repeat for every model in `inference_models` (LLM, embedding, reranking).
 
 > [!IMPORTANT]
-> Reducing the KV cache from `10` GB to `1` GB significantly lowers vLLM memory usage but reduces the number of concurrent requests the model can cache. This trade-off is acceptable for evaluation deployments.
+> Reducing the KV cache from `10` GB to `1` GB significantly lowers vLLM memory usage but reduces the number of concurrent requests each model can cache. On the 60-core minimum this caps multi-user concurrency; size the host above the minimum if you need more concurrent requests.
 
 ---
 

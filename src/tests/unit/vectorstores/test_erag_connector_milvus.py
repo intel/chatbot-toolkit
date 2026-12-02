@@ -456,19 +456,16 @@ def _siblings_http(search_hit, query_pages):
     })
 
 
-def test_siblings_pick_nearest_chunk_on_each_side(milvus_env):
+@pytest.mark.parametrize("encode", [lambda m: m, json.dumps], ids=["dict", "json_string"])
+def test_siblings_pick_nearest_chunk_on_each_side(milvus_env, encode):
+    def row(id_, text, start_index):
+        return {"id": id_, "text": text, "metadata": encode({"file_id": "f1", "start_index": start_index})}
+
     fake = _siblings_http(
-        {"id": 7, "distance": 0.1, "text": "match",
-         "metadata": {"file_id": "f1", "start_index": 100}},
+        {**row(7, "match", 100), "distance": 0.1},
         [
-            [
-                {"id": 1, "text": "far before", "metadata": {"file_id": "f1", "start_index": 10}},
-                {"id": 2, "text": "just before", "metadata": {"file_id": "f1", "start_index": 90}},
-            ],
-            [
-                {"id": 4, "text": "far after", "metadata": {"file_id": "f1", "start_index": 300}},
-                {"id": 3, "text": "just after", "metadata": {"file_id": "f1", "start_index": 110}},
-            ],
+            [row(1, "far before", 10), row(2, "just before", 90)],
+            [row(4, "far after", 300), row(3, "just after", 110)],
         ],
     )
     with mock.patch(
@@ -479,6 +476,7 @@ def test_siblings_pick_nearest_chunk_on_each_side(milvus_env):
         result = asyncio.run(connector.similarity_search_with_siblings("q", [0.1], k=1))
 
     assert [doc.text for doc in result.sibling_docs["7"]] == ["just before", "just after"]
+    assert [doc.metadata["start_index"] for doc in result.sibling_docs["7"]] == [90, 110]
     assert fake.bodies("/entities/query")[0]["filter"] == (
         'metadata["file_id"] == "f1" and metadata["start_index"] < 100'
     )

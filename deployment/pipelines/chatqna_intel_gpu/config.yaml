@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 ---
 # =============================================================================
-# Pipeline defaults - fetched via: toolkit_manager.sh init erag --flavour chatqna_intel_gpu
+# Pipeline defaults - fetched via: toolkit_manager.sh init chatbot --flavour chatqna_intel_gpu
 # =============================================================================
 # Thin flavour: the ChatQnA graph (pipeline_type: chatqna) served on an Intel GPU.
 # EXPERIMENTAL: Intel discrete GPU (Arc B-Series / Battlemage / XPU) support is
@@ -73,6 +73,6 @@ inference_models:
 # vector_databases_vector_dims: 768         # auto-detected; override for unknown models
 
 # --- Path overrides (paths inside the ext repo) ---
-deployment_dir: "{{ playbook_dir }}/../ext/enterprise.ai-erag/deployment"
+deployment_dir: "{{ playbook_dir }}/../ext/chatbot-toolkit/deployment"
 components_dir: "{{ deployment_dir }}/components"
 pipelines_dir: "{{ deployment_dir }}/pipelines/"

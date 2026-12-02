@@ -16,7 +16,7 @@ Picking a pipeline is therefore the first product decision, not a tuning detail:
 | `audioqna` | `chatqna` | ChatQnA + voice | `base` |
 | `pl_chatqna` | `chatqna` | Polish-language RAG | `base` |
 
-**Flavour:** name for `init erag --flavour <name>`; seeds `config.erag.yaml`. **Pipeline Type:** GMC service graph. **Variant:** graph modification; set via `pipeline_variant`.
+**Flavour:** name for `init chatbot --flavour <name>`; seeds `config.chatbot.yaml`. **Pipeline Type:** GMC service graph. **Variant:** graph modification; set via `pipeline_variant`.
 
 ## Pipeline variants
 
@@ -33,14 +33,14 @@ ChatQnA supports five variants:
 > [!NOTE]
 > One pipeline runs at a time. Switching re-composes the graph and tears down the previous pipeline. The vector store lives in its own namespace and is preserved across the switch.
 
-Set in `env/<name>/config.erag.yaml`:
+Set in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 pipeline_type: "chatqna"
 pipeline_variant: "query-rewrite"
 ```
 
-Deploy: `./toolkit_manager.sh install erag --env <name>`.
+Deploy: `./toolkit_manager.sh install chatbot --env <name>`.
 
 ## Pipeline architecture
 
@@ -79,20 +79,20 @@ inference_models:
 mcp_enabled: false
 ```
 
-Deploy: `./toolkit_manager.sh install erag --env <name>`. The install undeploys the dropped LLM and reranking model servers and re-places the embedding one at its upload size - no manual `./model-manager undeploy` step.
+Deploy: `./toolkit_manager.sh install chatbot --env <name>`. The install undeploys the dropped LLM and reranking model servers and re-places the embedding one at its upload size - no manual `./model-manager undeploy` step.
 
 **Switching back to base:** restore the full model list, set `pipeline_variant: "base"`, re-enable `mcp_enabled` if it was on, re-install. The upload-sized embedding server is undeployed first (it takes the whole machine, so the LLM cannot be placed alongside it), then all three are deployed at base sizes. Weights stay on the `model-store` PVC, so nothing is re-downloaded.
 
 ## Switching pipelines
 
-Edit `env/<name>/config.erag.yaml`:
+Edit `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 pipeline_type: "docsum"
 pipeline_variant: "base"
 ```
 
-Deploy: `./toolkit_manager.sh install erag --env <name>`. Tears down old pipeline, deploys new. Vector store preserved (separate namespace). Models may be replaced/re-sized.
+Deploy: `./toolkit_manager.sh install chatbot --env <name>`. Tears down old pipeline, deploys new. Vector store preserved (separate namespace). Models may be replaced/re-sized.
 
 ## Configuration file structure
 

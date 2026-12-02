@@ -15,7 +15,7 @@
 > **This repository is not used on its own.**
 > [**Toolkit Manager**](https://github.com/intel/toolkit-manager)
 > installs and operates it. Install the platform first. Toolkit Manager clones this repository to
-> `ext/enterprise.ai-erag/` and brings up the Kubernetes cluster, the platform services
+> `ext/chatbot-toolkit/` and brings up the Kubernetes cluster, the platform services
 > (cert-manager, Istio, MetalLB, Envoy Gateway, PostgreSQL, Keycloak,
 > MinIO, observability), and Intel® Inference Toolkit that this toolkit depends on.
 > Every command below runs from the **Toolkit Manager repo root**, not from here.
@@ -64,28 +64,28 @@ See the [Architecture reference](docs/reference/architecture.md) for the compone
 
 ### Step 1 - Install the stack
 
-`init erag` clones this repo and Intel® Inference Toolkit, at the revisions the platform pins, and seeds the configuration for your chosen pipeline. `install erag` then brings up the platform underneath and deploys Intel® Chatbot Toolkit on top.
+`init chatbot` clones this repo and Intel® Inference Toolkit, at the revisions the platform pins, and seeds the configuration for your chosen pipeline. `install chatbot` then brings up the platform underneath and deploys Intel® Chatbot Toolkit on top.
 
 ```bash
 git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
 
 ./toolkit_manager.sh configure     # one-time machine prep (Python 3.11+, yq, kubectl, helm)
-./toolkit_manager.sh init erag     # clone this toolkit and its dependencies
-./toolkit_manager.sh install erag  # deploy everything
+./toolkit_manager.sh init chatbot     # clone this toolkit and its dependencies
+./toolkit_manager.sh install chatbot  # deploy everything
 ```
 
-Settings for this toolkit land in `env/local/config.erag.yaml`. Pick a different pipeline with `--flavour`:
+Settings for this toolkit land in `env/local/config.chatbot.yaml`. Pick a different pipeline with `--flavour`:
 
 ```bash
-./toolkit_manager.sh init erag --flavour docsum
+./toolkit_manager.sh init chatbot --flavour docsum
 ```
 
 > [!NOTE]
 > For any parameters, customization options or multinode deployment, refer to [documentation](docs/).
 
 > [!TIP]
-> `--env` defaults to `local`. Tear down with `./toolkit_manager.sh teardown erag`.
+> `--env` defaults to `local`. Tear down with `./toolkit_manager.sh teardown chatbot`.
 > Install and teardown are environment-scoped: if you installed with `--env prod`, you must
 > tear down with `--env prod`.
 
@@ -110,7 +110,7 @@ Sign in as the admin user, open the **Admin Panel → Data Ingestion** tab, and 
 To verify the pipeline from the command line instead:
 
 ```bash
-cd ext/enterprise.ai-erag/deployment
+cd ext/chatbot-toolkit/deployment
 ./scripts/test_connection.sh    # ChatQnA; use test_docsum.sh or test_translation.sh for those flavours
 ```
 

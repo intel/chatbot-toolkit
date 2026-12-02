@@ -3,9 +3,7 @@
 
 ARG python_version=3.11
 ARG python_image_version=${python_version}-slim-trixie
-# Pinned by digest so the base (and its OpenSSL) only changes when bumped here,
-# keeping it in step with the openssl pin below.
-ARG python_image_digest=sha256:bab1b7ef4b450c81002278d035eff85ebe394ae94df904f7a3ba14f7e16e487b
+ARG python_image_digest=sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
 
 FROM python:${python_image_version}@${python_image_digest}
 COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /uvx /bin/
@@ -14,7 +12,6 @@ ENV LANG=C.UTF-8
 ARG python_version
 
 RUN apt-get -y update && \
-    apt-get install -y --no-install-recommends --only-upgrade openssl=3.5.7-1~deb13u3 libssl3t64=3.5.7-1~deb13u3 openssl-provider-legacy=3.5.7-1~deb13u3 libpcre2-8-0=10.46-1~deb13u3 && \
     apt-get install --no-install-recommends --fix-missing -y ffmpeg curl google-perftools && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 

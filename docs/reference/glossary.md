@@ -20,7 +20,7 @@ Terms used across this documentation, in alphabetical order.
 
 **Environment (`env/<name>/`).** One deployment's state: configuration, model catalog, kubeconfig, credentials, and logs. Selected with `--env`; defaults to `local`. Environments are independent, and install and teardown are always scoped to one.
 
-**Flavour.** The preset that `init erag --flavour <name>` seeds `config.erag.yaml` from: `chatqna`, `docsum`, `translation`, `audioqna`, or `pl_chatqna`. See [Pipelines](../deployment/pipelines.md).
+**Flavour.** The preset that `init chatbot --flavour <name>` seeds `config.chatbot.yaml` from: `chatqna`, `docsum`, `translation`, `audioqna`, or `pl_chatqna`. See [Pipelines](../deployment/pipelines.md).
 
 **GMC (GenAI Microservices Connector).** The Kubernetes operator, with its own custom resources, that composes individual microservices into a running pipeline according to a service-graph definition and routes requests through the steps in order.
 
@@ -28,7 +28,7 @@ Terms used across this documentation, in alphabetical order.
 
 **HPA (Horizontal Pod Autoscaler).** The Kubernetes controller that adds and removes replicas of a service under load. Enabled by default via `hpa_enabled`, and disabled for minimum-hardware deployments. See [Performance](../configuration/performance.md).
 
-**Intel® Inference Toolkit.** Serves the models over an OpenAI-compatible endpoint using KServe with vLLM or OpenVINO™ Model Server. Toolkit Manager clones it into `ext/enterprise.ai-inference`. The installer target is `inference`.
+**Intel® Inference Toolkit.** Serves the models over an OpenAI-compatible endpoint using KServe with vLLM or OpenVINO™ Model Server. Toolkit Manager clones it into `ext/inference-toolkit`. The installer target is `inference`.
 
 **Ingestion.** Getting documents into the system so they can be retrieved: upload or sync, extract, chunk, embed, index. Handled by EDP.
 
@@ -36,11 +36,11 @@ Terms used across this documentation, in alphabetical order.
 
 **KServe.** The Kubernetes model-serving framework used by Intel® Inference Toolkit to run model servers and expose them as cluster services.
 
-**Installer target.** A group of components installed as a unit, in dependency order: `infrastructure`, `platform`, `inference`, `erag`. `inference` is Intel® Inference Toolkit. `erag` is Intel® Chatbot Toolkit. Installing one target pulls in the targets it depends on.
+**Installer target.** A group of components installed as a unit, in dependency order: `infrastructure`, `platform`, `inference`, `chatbot`. `inference` is Intel® Inference Toolkit. `chatbot` is Intel® Chatbot Toolkit. Installing one target pulls in the targets it depends on.
 
 **MCP (Model Context Protocol).** A protocol that lets AI agents discover and call tools. The MCP gateway exposes retrieval and ingestion as such tools; off by default. See [MCP](../configuration/mcp.md).
 
-**Model catalog (`models-rag.yaml`).** The per-environment list of servable models with their runtime, CPU and memory sizing, and server arguments. `inference_models` in `config.erag.yaml` selects entries from it by name.
+**Model catalog (`models-rag.yaml`).** The per-environment list of servable models with their runtime, CPU and memory sizing, and server arguments. `inference_models` in `config.chatbot.yaml` selects entries from it by name.
 
 **model-store.** The persistent volume that holds downloaded model weights. Because it survives undeploy, switching models or pipelines does not re-download weights.
 
@@ -60,7 +60,7 @@ Terms used across this documentation, in alphabetical order.
 
 **System fingerprint.** The service that records the deployed configuration and checks its integrity, so a running system can be compared against the setup it was deployed with.
 
-**Target.** What you pass to `install`, `teardown`, or `validate`: an installer target such as `erag`, or a single component such as `app_pipeline`. Dependencies are resolved automatically unless you pass `--only`.
+**Target.** What you pass to `install`, `teardown`, or `validate`: an installer target such as `chatbot`, or a single component such as `app_pipeline`. Dependencies are resolved automatically unless you pass `--only`.
 
 **Variant.** A modification of a pipeline type: `base`, `query-rewrite`, `output_guard`, `retrieve-rerank`, or `upload`. Variants add or remove steps and change which models are needed. See [Pipelines](../deployment/pipelines.md#pipeline-variants).
 

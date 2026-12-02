@@ -2,12 +2,12 @@
 
 [← Docs Index](../README.md)
 
-Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The install target is `erag`.
+Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The install target is `chatbot`.
 
 This guide installs Kubernetes, the platform services, the model servers, and the chatbot itself, then leaves you with a working assistant at `https://<base_domain_name>` that you can ingest documents into.
 
 > [!IMPORTANT]
-> You clone and work from the **Toolkit Manager** repository, not this one. Every command below runs from its root, and `init erag` clones this repository into `ext/` for you.
+> You clone and work from the **Toolkit Manager** repository, not this one. Every command below runs from its root, and `init chatbot` clones this repository into `ext/` for you.
 
 ## Before you begin
 
@@ -27,7 +27,7 @@ cd toolkit-manager
 
 ## Step 2 - Install the platform (optional)
 
-`install erag` in Step 4 pulls in the installer targets it depends on (`infrastructure`, `platform`, `inference`), so you can skip straight to [Step 3](#step-3---initialize-the-chatbot).
+`install chatbot` in Step 4 pulls in the installer targets it depends on (`infrastructure`, `platform`, `inference`), so you can skip straight to [Step 3](#step-3---initialize-the-chatbot).
 
 To stage the platform separately, for example to confirm model serving works before adding the chatbot:
 
@@ -40,25 +40,25 @@ For multi-node or bring-your-own-Kubernetes, see the [Platform Quickstart](https
 ## Step 3 - Initialize the chatbot
 
 ```bash
-./toolkit_manager.sh init erag --env local
+./toolkit_manager.sh init chatbot --env local
 ```
 
-Seeds `env/local/config.erag.yaml`. Default flavour is `chatqna`. Others:
+Seeds `env/local/config.chatbot.yaml`. Default flavour is `chatqna`. Others:
 
 ```bash
-./toolkit_manager.sh init erag --env local --flavour docsum        # document summarization
-./toolkit_manager.sh init erag --env local --flavour audioqna      # voice-enabled ChatQnA
-./toolkit_manager.sh init erag --env local --flavour translation   # language translation
+./toolkit_manager.sh init chatbot --env local --flavour docsum        # document summarization
+./toolkit_manager.sh init chatbot --env local --flavour audioqna      # voice-enabled ChatQnA
+./toolkit_manager.sh init chatbot --env local --flavour translation   # language translation
 ```
 
 Available: `chatqna`, `docsum`, `audioqna`, `translation`, `pl_chatqna`.
 
 > [!NOTE]
-> The flavour is chosen at `init` time. Re-running `init erag --flavour <other>` on an existing environment is refused so your edits are not overwritten: use a fresh `--env`, or delete `env/<name>/config.erag.yaml` to reseed. To change the pipeline **after** installing, edit `pipeline_type` in `config.erag.yaml` and re-run `install erag` instead. See [Pipelines](../deployment/pipelines.md#switching-pipelines).
+> The flavour is chosen at `init` time. Re-running `init chatbot --flavour <other>` on an existing environment is refused so your edits are not overwritten: use a fresh `--env`, or delete `env/<name>/config.chatbot.yaml` to reseed. To change the pipeline **after** installing, edit `pipeline_type` in `config.chatbot.yaml` and re-run `install chatbot` instead. See [Pipelines](../deployment/pipelines.md#switching-pipelines).
 
 ## Step 4 - Configure (optional)
 
-Edit `env/local/config.erag.yaml` to customize if needed:
+Edit `env/local/config.chatbot.yaml` to customize if needed:
 
 ```yaml
 inference_models:
@@ -79,7 +79,7 @@ export HF_TOKEN="hf_your_token_here"
 ## Step 5 - Deploy
 
 ```bash
-./toolkit_manager.sh install erag --env local
+./toolkit_manager.sh install chatbot --env local
 ```
 
 Installs: model servers, vector database, RAG microservices, EDP pipeline, UI, Keycloak. Takes 15-20 minutes.
@@ -95,7 +95,7 @@ kubectl get pods -n llm-inference; kubectl get pods -n chatqna; kubectl get pods
 Test the pipeline:
 
 ```bash
-cd ext/enterprise.ai-erag/deployment
+cd ext/chatbot-toolkit/deployment
 ./scripts/test_connection.sh       # ChatQnA
 ./scripts/test_docsum.sh           # DocSum
 ./scripts/test_translation.sh      # Translation
@@ -153,4 +153,4 @@ The local `admin` signs in on the same login form; see [Telemetry](../configurat
 | Pods stuck pending | `kubectl describe pod <name> -n <namespace>`. For minimum hardware, verify [tuning steps](prerequisites.md#deploying-on-minimum-hardware). |
 | Models not deploying | Gated models need `export HF_TOKEN="hf_..."` before install. |
 | Connection test fails | Wait for all pods `Running` in the pipeline namespace. |
-| Install fails | Check `env/local/logs/install-erag-*.log`, then re-run (idempotent). |
+| Install fails | Check `env/local/logs/install-chatbot-*.log`, then re-run (idempotent). |
