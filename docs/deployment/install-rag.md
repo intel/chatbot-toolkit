@@ -46,7 +46,7 @@ Edit `env/<name>/config.chatbot.yaml`:
 | `mcp_enabled` | `true` \| `false` | `false` |
 | `hpa_enabled` | `true` \| `false` | `true` |
 
-Gated models: `export HF_TOKEN="hf_..."`. Minimum hardware (≤60 cores / 128 GB): [Prerequisites - Deploying on Minimum Hardware](../getting-started/prerequisites.md#deploying-on-minimum-hardware).
+Gated models: `export HF_TOKEN="hf_..."`. Minimum hardware (60 logical cores / 128 GB): [Prerequisites - Deploying on Minimum Hardware](../getting-started/prerequisites.md#deploying-on-minimum-hardware).
 
 ### Step 3 - Deploy
 

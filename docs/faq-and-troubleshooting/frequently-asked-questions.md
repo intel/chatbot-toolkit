@@ -142,7 +142,7 @@ Yes. Installs are idempotent, so re-running continues rather than duplicating wo
 
 ### How does it scale under load?
 
-Horizontal Pod Autoscaling is enabled by default (`hpa_enabled: true`) and disabled for minimum-hardware deployments. Per-step resources, replica sizing, and vector-database tuning are in [Performance](../configuration/performance.md).
+Horizontal Pod Autoscaling is enabled by default (`hpa_enabled: true`). Per-step resources, replica sizing, and vector-database tuning are in [Performance](../configuration/performance.md).
 
 ### How do I remove it?
 
