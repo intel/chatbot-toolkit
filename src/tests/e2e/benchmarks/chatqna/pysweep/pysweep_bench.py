@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from tests.e2e.benchmarks.chatqna import benchmark
+from tests.e2e.benchmarks.chatqna import benchmark, benchmark_async
 from tests.e2e.benchmarks.chatqna.benchmark import duration_to_seconds
 from tests.e2e.benchmarks.chatqna.pysweep.properties.base import (
     Plane,
@@ -469,6 +469,9 @@ def run_client_combination(
     return error, output_file
 
 
+LOAD_CLIENT = "client.load_client"
+
+
 def main(argv=None):
     args = parse_args(argv)
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
@@ -485,6 +488,7 @@ def main(argv=None):
     client_combinations = config.client_combinations()
     varying_paths = config.varying_paths()
     edp = edp_client() if edp_enabled() else None
+    load_client = benchmark_async if run_config.load_client == "processes" else benchmark
     pre_bench = config.pre_bench_settings()
     run_pre_bench(pre_bench, edp)
 
@@ -529,7 +533,7 @@ def main(argv=None):
                     provisioned_argv.refresh()
                 started_at = utc_now()
                 error, output_file = run_client_combination(
-                    benchmark, provisioned_argv, combination, client_combination, label,
+                    load_client, provisioned_argv, combination, client_combination, label,
                     results_dir=layout.per_case_dir,
                     varying_paths=varying_paths, tokenizer=tokenizer,
                 )
@@ -544,8 +548,11 @@ def main(argv=None):
                         finished_at=finished_at,
                         exit_code=error,
                         result_file=sweep_results.pointer(output_file),
-                        requested={**pre_bench, **desired, **client},
-                        observed={**edp_settings, **snapshot, **client, "client.tokenizer": tokenizer},
+                        requested={**pre_bench, **desired, **client, LOAD_CLIENT: run_config.load_client},
+                        observed={
+                            **edp_settings, **snapshot, **client,
+                            LOAD_CLIENT: run_config.load_client, "client.tokenizer": tokenizer,
+                        },
                         results=summarize_requests(
                             read_requests(output_file),
                             duration_to_seconds(str(client["client.duration"])),

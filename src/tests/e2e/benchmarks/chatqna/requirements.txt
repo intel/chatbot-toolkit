@@ -1,6 +1,8 @@
+aiohttp==3.14.5
 requests==2.33.1
 urllib3>=2.6.0
 transformers[sentencepiece]==5.10.0
 pandas==2.2.2
 defusedxml==0.7.1
 protobuf==6.33.5
+orjson==3.13.0

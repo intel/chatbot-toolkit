@@ -5,7 +5,7 @@ import itertools
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, Iterator
+from typing import Annotated, Any, Iterator, Literal
 
 import yaml
 from pydantic import (
@@ -129,6 +129,7 @@ class RunConfig(_StrictModel):
     # kr8s/httpx logs a '101 Switching Protocols' line for every port-forwarded request.
     display_kubernetes_client_logs: bool = False
     metadata: bool = True
+    load_client: Literal["threads", "processes"] = "threads"
 
 
 class SweepConfig(_StrictModel):
