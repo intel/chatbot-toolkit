@@ -1,5 +1,5 @@
 ---
-name: "Sec :: Trivy images"
+name: "Trivy - Images"
 
 on:
   workflow_dispatch:

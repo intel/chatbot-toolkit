@@ -18,7 +18,7 @@ permissions:
 jobs:
   scan:
     name: "Scan"
-    runs-on: intel-ubuntu-default
+    runs-on: intel-ubuntu-latest
     timeout-minutes: 90
     outputs:
       scan-status: ${{ steps.scan-status.outputs.scan-status }}

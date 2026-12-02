@@ -28,7 +28,7 @@ permissions:
 jobs:
   build:
     name: "Build"
-    runs-on: intel-ubuntu-default
+    runs-on: intel-ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Harden the runner (audit all outbound calls)
