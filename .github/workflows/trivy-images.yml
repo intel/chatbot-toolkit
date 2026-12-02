@@ -21,9 +21,36 @@ jobs:
     name: "Read image list"
     uses: ./.github/workflows/read-images-reusable.yml
 
+  trivy-db:
+    name: "Download Trivy DB"
+    runs-on: intel-ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+    steps:
+      - name: Harden the runner (audit all outbound calls)
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.74.0
+          cache: true
+
+      - name: Download Trivy DB
+        run: trivy image --download-db-only
+
+      - name: Save Trivy DB
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .cache/trivy/db
+          key: trivy-db-${{ github.run_id }}
+
   build-and-scan:
     name: "Build & Scan - ${{ matrix.name }}"
-    needs: read
+    needs: [ read, trivy-db ]
     strategy:
       matrix: ${{ fromJson(needs.read.outputs.matrix) }}
       fail-fast: false
