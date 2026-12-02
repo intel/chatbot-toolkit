@@ -26,7 +26,7 @@ Intel® Chatbot Toolkit itself takes 20 to 30 minutes once the platform is up. A
 
 ### What hardware do I need?
 
-On top of the platform: 60 logical cores, 128 GB RAM, and 200 GB disk for a multi-user workload. A limited single-user configuration runs on 32 logical cores and 64 GB RAM for evaluation only, and requires tuning. See [Prerequisites](../getting-started/prerequisites.md).
+On top of the platform: 60 logical cores, 128 GB RAM, and 200 GB disk for a multi-user workload. See [Prerequisites](../getting-started/prerequisites.md).
 
 ### Do I need a GPU or an accelerator?
 
@@ -142,7 +142,7 @@ Yes. Installs are idempotent, so re-running continues rather than duplicating wo
 
 ### How does it scale under load?
 
-Horizontal Pod Autoscaling is enabled by default (`hpa_enabled: true`) and disabled for minimum-hardware deployments. Per-step resources, replica sizing, and vector-database tuning are in [Performance](../configuration/performance.md).
+Horizontal Pod Autoscaling is enabled by default (`hpa_enabled: true`). Per-step resources, replica sizing, and vector-database tuning are in [Performance](../configuration/performance.md).
 
 ### How do I remove it?
 

@@ -26,7 +26,7 @@ Terms used across this documentation, in alphabetical order.
 
 **Guardrails.** Scanning steps around the LLM. The input guardrail inspects the prompt before generation, the output guardrail inspects the answer before it reaches the user.
 
-**HPA (Horizontal Pod Autoscaler).** The Kubernetes controller that adds and removes replicas of a service under load. Enabled by default via `hpa_enabled`, and disabled for minimum-hardware deployments. See [Performance](../configuration/performance.md).
+**HPA (Horizontal Pod Autoscaler).** The Kubernetes controller that adds and removes replicas of a service under load. Enabled by default via `hpa_enabled`. See [Performance](../configuration/performance.md).
 
 **Intel® Inference Toolkit.** Serves the models over an OpenAI-compatible endpoint using KServe with vLLM or OpenVINO™ Model Server. Toolkit Manager clones it into `ext/inference-toolkit`. The installer target is `inference`.
 

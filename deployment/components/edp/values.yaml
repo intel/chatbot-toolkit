@@ -204,8 +204,8 @@ postgresql:
     size: "10Gi"
 
 # When minimalConfiguration is true, resource requests/limits for celery and
-# textExtractor are reduced to values suitable for a 32-core / 64 GB single-user
-# deployment. Set via edp.minimal_configuration: true in config.yaml.
+# textExtractor are reduced (minimalResources below). Set via
+# edp.minimal_configuration: true in config.yaml.
 # Individual services.<name>.resources overrides still take priority.
 minimalConfiguration: false
 minimalResources:

@@ -46,7 +46,7 @@ Edit `env/<name>/config.chatbot.yaml`:
 | `mcp_enabled` | `true` \| `false` | `false` |
 | `hpa_enabled` | `true` \| `false` | `true` |
 
-Gated models: `export HF_TOKEN="hf_..."`. Minimum hardware (≤60 cores / 128 GB): [Prerequisites - Deploying on Minimum Hardware](../getting-started/prerequisites.md#deploying-on-minimum-hardware).
+Gated models: `export HF_TOKEN="hf_..."`.
 
 ### Step 3 - Deploy
 
@@ -157,7 +157,7 @@ Upgrades cover installs of 3.1.0 or later. An older install (target `erag`) need
 | **Test deployment** | ChatQnA: `cd .../ext/chatbot-toolkit/deployment && ./scripts/test_connection.sh`. DocSum: `./scripts/test_docsum.sh`. Translation: `./scripts/test_translation.sh`. |
 | **Debug tool** | [Debug Tool Guide](../faq-and-troubleshooting/troubleshooting.md) collects diagnostics. |
 | **Status check** | `./toolkit_manager.sh status --env <name>` |
-| **Pods stuck pending** | `kubectl describe pod <name> -n <namespace>`. Minimum hardware: verify [tuning steps](../getting-started/prerequisites.md#deploying-on-minimum-hardware). |
+| **Pods stuck pending** | `kubectl describe pod <name> -n <namespace>`. |
 | **Models not deploying** | Gated models: `export HF_TOKEN="hf_..."` before install. |
 | **Connection test fails** | Wait for all pods `Running` in pipeline namespace. |
 | **Install fails** | Check `env/<name>/logs/install-chatbot-*.log`, then re-run (idempotent). |
