@@ -19,7 +19,7 @@ Two independent switches, both required:
 storage_backend: nfs                      # or ceph — must support CSI snapshots
 velero_enabled: true                      # deploys the mechanism
 
-# env/<name>/config.erag.yaml (this toolkit)
+# env/<name>/config.chatbot.yaml (this toolkit)
 backup_enabled: true                      # arms this toolkit's profile
 ```
 
@@ -34,9 +34,9 @@ Backup, restore and listing run through Toolkit Manager's backup helper, `run_ba
 root of the installer checkout:
 
 ```bash
-./run_backup.sh backup erag --env <name>
-./run_backup.sh list erag --env <name>      # marks the backup a restore would pick
-./run_backup.sh restore erag --env <name>
+./run_backup.sh backup chatbot --env <name>
+./run_backup.sh list chatbot --env <name>      # marks the backup a restore would pick
+./run_backup.sh restore chatbot --env <name>
 ```
 
 A restore asks for confirmation before anything is deleted; `--force` answers it (a run without a
@@ -60,7 +60,7 @@ cluster's own API, so a proxied call comes back `403` for no reason related to t
 Check the result:
 
 ```bash
-kubectl -n velero get backups.velero.io -l ai-solutions.io/backup-profile=erag \
+kubectl -n velero get backups.velero.io -l ai-solutions.io/backup-profile=chatbot \
   -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,\
 SNAPS:.status.csiVolumeSnapshotsCompleted
 ```
@@ -77,12 +77,12 @@ matches. To go back further — an N-2 backup, or any specific one — list the 
 explicitly:
 
 ```bash
-kubectl -n velero get backups.velero.io -l ai-solutions.io/backup-profile=erag \
+kubectl -n velero get backups.velero.io -l ai-solutions.io/backup-profile=chatbot \
   -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,COMPLETED:.status.completionTimestamp \
   --sort-by=.status.completionTimestamp
 
 # then name it, e.g.:
-#   ./run_backup.sh restore erag --env <name> --from backup-erag-20260910t120000
+#   ./run_backup.sh restore chatbot --env <name> --from backup-chatbot-20260910t120000
 ```
 
 Naming one this way is the only thing that changes: the cleanup, the restore order, and every
@@ -185,21 +185,19 @@ older than `upgrade_backup_max_age_hours` (default 6). With `backup_enabled: fal
 find, so the check refuses too and names the fix:
 
 ```bash
-./run_backup.sh backup erag --env <name>
+./run_backup.sh backup chatbot --env <name>
 
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 #   refuses without a fresh backup of the installed release, and says so
 
-./toolkit_manager.sh install erag --env <name> --force
+./toolkit_manager.sh install chatbot --env <name> --force
 #   runs anyway; the deployment record and the upgrade report say forced
 ```
 
 `--force` bypasses every refusing check of the run, not only this one, and the run is recorded as forced.
 
-This check applies from 3.1.0 on. An installed release before 3.1.0 is not upgraded in place at all: the
-`keycloak-rename` check refuses it and points to
-[the reinstall](install-rag.md#upgrade-from-a-release-before-the-chatbot-toolkit-rename). Do not
-pass that check with `--force`: the run would create a second, empty Keycloak realm.
+This check applies from 3.1.0 on. An installed release before 3.1.0 (target `erag`) is not upgraded in
+place: it needs [a fresh reinstall](install-rag.md#upgrade-from-a-release-before-the-chatbot-toolkit-rename).
 
 ## Troubleshooting
 

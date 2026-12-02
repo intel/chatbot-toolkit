@@ -49,7 +49,7 @@ def verify_memory_requirements(current_vllm_size, reranking_size, embedding_size
 
     # KServe router-scheduler pods: one per deployed LLMInferenceService model,
     # ~1 GiB each, NOT scaled by replicas. Caller (Ansible) passes the actual
-    # model count from inference_models in config.erag.yaml.
+    # model count from inference_models in config.chatbot.yaml.
     ROUTERS_MEMORY = num_routers * router_memory_gib
 
     # Set core services memory request. Covers the platform + Chatbot Toolkit namespaces
@@ -281,7 +281,7 @@ if __name__ == "__main__":
     parser.add_argument('--vllm-memory-gib', type=int, default=42, help='Memory reserved per VLLM replica in GiB, derived from model config (default: 42 = 32 base + 10 KV cache)')
     parser.add_argument('--embedding-memory-gib', type=int, default=4, help='Memory reserved per embedding replica in GiB, derived from model config (default: 4)')
     parser.add_argument('--reranking-memory-gib', type=int, default=4, help='Memory reserved per reranking replica in GiB, derived from model config (default: 4)')
-    parser.add_argument('--num-routers', type=int, default=0, help='Number of KServe LLMInferenceService models being deployed. Each spawns one router-scheduler pod independent of replica count. Caller counts models with router-producing runtimes from inference_models in config.erag.yaml (typically all except OVMS). Default: 0 (no reservation).')
+    parser.add_argument('--num-routers', type=int, default=0, help='Number of KServe LLMInferenceService models being deployed. Each spawns one router-scheduler pod independent of replica count. Caller counts models with router-producing runtimes from inference_models in config.chatbot.yaml (typically all except OVMS). Default: 0 (no reservation).')
     parser.add_argument('--router-memory-gib', type=int, default=1, help='Memory per KServe router-scheduler pod in GiB. Default 1 = 2 containers × 500Mi requests.')
 
     args = parser.parse_args()

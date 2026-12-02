@@ -18,7 +18,7 @@
           Incomplete Single Sign-On configuration: chattool_keycloak_oidc_endpoint is set but
           {{ _chattool_oidc_empty_vars | join(', ') }}
           {{ 'is' if _chattool_oidc_empty_vars | length == 1 else 'are' }} empty.
-          Set them in env/<name>/config.erag.yaml, or clear chattool_keycloak_oidc_endpoint
+          Set them in env/<name>/config.chatbot.yaml, or clear chattool_keycloak_oidc_endpoint
           to disable Single Sign-On.
         success_msg: "app_keycloak_config: Single Sign-On configuration complete"
         quiet: true
@@ -33,7 +33,7 @@
           SharePoint ingestion requires chattool_keycloak_oidc_tenant_id,
           chattool_keycloak_oidc_client_id, chattool_keycloak_oidc_client_secret and
           chattool_keycloak_oidc_endpoint together.
-          Set them in env/<name>/config.erag.yaml, or clear chattool_keycloak_oidc_tenant_id
+          Set them in env/<name>/config.chatbot.yaml, or clear chattool_keycloak_oidc_tenant_id
           to disable SharePoint.
         success_msg: "app_keycloak_config: SharePoint configuration complete"
         quiet: true

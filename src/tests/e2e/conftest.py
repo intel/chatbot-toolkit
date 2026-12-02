@@ -89,7 +89,7 @@ def pytest_addoption(parser):
                           "KEYCLOAK_CHATTOOL_ADMIN_USERNAME and KEYCLOAK_CHATTOOL_ADMIN_PASSWORD")
     parser.addoption("--build-config-dir", action="store",
                      default="../../../../env/local",
-                     help="Path to directory containing global_config.yaml, config.erag.yaml, config.inference.yaml")
+                     help="Path to directory containing global_config.yaml, config.chatbot.yaml, config.inference.yaml")
 
 
 def pytest_configure(config):
@@ -114,7 +114,7 @@ def pytest_configure(config):
     if not build_config_dir or not os.path.isdir(build_config_dir):
         pytest.fail("Build configuration directory not found. Provide --build-config-dir with path to env/local/ configs.")
 
-    config_files = ["global_config.yaml", "config.erag.yaml", "config.inference.yaml"]
+    config_files = ["global_config.yaml", "config.chatbot.yaml", "config.inference.yaml"]
     for filename in config_files:
         filepath = os.path.join(build_config_dir, filename)
         if os.path.exists(filepath):

@@ -15,7 +15,7 @@
   ansible.builtin.assert:
     that: inference_models | length > 0
     fail_msg: >-
-      No inference_models configured.  Ensure your config.erag.yaml has an
+      No inference_models configured.  Ensure your config.chatbot.yaml has an
       'inference_models' list with at least one entry.
 
 - name: "app_inference_models | Validate kubernetes_accelerator value"
@@ -75,7 +75,7 @@
       inference_models names not present in {{ env_dir }}/models-rag.yaml:
       {{ (inference_models | map(attribute='name') | list)
          | difference(_mm_catalog.models | map(attribute='name') | list) | join(', ') }}.
-      Add a catalog entry, or correct the name in config.erag.yaml.
+      Add a catalog entry, or correct the name in config.chatbot.yaml.
     quiet: true
 
 - name: "app_inference_models | Extract baseline sizes per role from catalog"

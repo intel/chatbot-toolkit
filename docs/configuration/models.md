@@ -6,7 +6,7 @@ Intel® Chatbot Toolkit supports multiple models for LLM inference, text embeddi
 
 ## How models are declared
 
-Models are selected in `env/<name>/config.erag.yaml` through the `inference_models` list. Each entry references a model by its catalog name and assigns it a role:
+Models are selected in `env/<name>/config.chatbot.yaml` through the `inference_models` list. Each entry references a model by its catalog name and assigns it a role:
 
 ```yaml
 inference_models:
@@ -28,10 +28,10 @@ The catalog name is the `name:` field of an entry in `env/<name>/models-rag.yaml
 
 ## Changing models
 
-Edit `env/<name>/config.erag.yaml` and re-run:
+Edit `env/<name>/config.chatbot.yaml` and re-run:
 
 ```bash
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
 The installer automatically:
@@ -96,7 +96,7 @@ Each entry includes CPU/memory sizing, engine, category, and optional per-model 
 
 ### Configuration
 
-1. Set `solution_language` in `env/<name>/config.erag.yaml`:
+1. Set `solution_language` in `env/<name>/config.chatbot.yaml`:
 
    ```yaml
    solution_language: "pl"    # auto | en | pl
@@ -123,7 +123,7 @@ Each entry includes CPU/memory sizing, engine, category, and optional per-model 
 3. Deploy:
 
    ```bash
-   ./toolkit_manager.sh install erag --env <name>
+   ./toolkit_manager.sh install chatbot --env <name>
    ```
 
 4. Re-ingest all documents so they are embedded with the new multilingual model.
@@ -151,7 +151,7 @@ Enable at runtime through the Control Plane Admin Panel under Retriever settings
 METADATA_EXTRACTION_MODE=regex_only
 ```
 
-For `hybrid` or `ner_only` mode, enable NER in `env/<name>/config.erag.yaml`:
+For `hybrid` or `ner_only` mode, enable NER in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 ner:

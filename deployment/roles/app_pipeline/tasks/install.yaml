@@ -35,7 +35,7 @@
       carry only a config.yaml and set pipeline_type to one of the types above; they
       are selectable with 'init application --flavour <name>', not via pipeline_type.
 
-      Please set pipeline_type in config.erag.yaml to one of the available types.
+      Please set pipeline_type in config.chatbot.yaml to one of the available types.
   when: pipeline_type not in available_pipeline_types
 
 - name: "app_pipeline | Discover available variants for pipeline_type"
