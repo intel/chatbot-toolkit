@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 NAMESPACE="${1:-default}"
-LABEL_SELECTOR="toolkit-manager.intel.com/layer=erag,toolkit-manager.intel.com/record=deployment-manifest"
+LABEL_SELECTOR="toolkit-manager.intel.com/layer=chatbot,toolkit-manager.intel.com/record=deployment-manifest"
 
 echo "=== Chatbot Toolkit Deployment Manifest ==="
 echo

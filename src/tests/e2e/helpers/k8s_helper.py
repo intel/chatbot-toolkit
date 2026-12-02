@@ -128,16 +128,16 @@ class K8sHelper:
         return len(list(kr8s.get("pods", namespace=namespace, label_selector=label_selector)))
 
     def get_deployment_manifest_version(self, namespace="default"):
-        """Read the solution version from the erag-deployment-manifest ConfigMap."""
-        logger.debug("Reading version from erag-deployment-manifest ConfigMap")
+        """Read the solution version from the chatbot-deployment-manifest ConfigMap."""
+        logger.debug("Reading version from chatbot-deployment-manifest ConfigMap")
         configmaps = kr8s.get("configmaps", namespace=namespace)
         for cm in configmaps:
-            if cm.name == "erag-deployment-manifest":
+            if cm.name == "chatbot-deployment-manifest":
                 manifest_raw = cm.data.get("manifest.yaml", "")
                 manifest = yaml.safe_load(manifest_raw)
                 # Records written by 3.0.0 nest the version under deployment:.
                 return (manifest.get("deployment") or manifest)["version"]
-        raise ResourceNotFound("ConfigMap 'erag-deployment-manifest' not found")
+        raise ResourceNotFound("ConfigMap 'chatbot-deployment-manifest' not found")
 
     def delete_pods_by_label(self, namespace, label_selector):
         """Delete all pods matching a label selector in a namespace"""
