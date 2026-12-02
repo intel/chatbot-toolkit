@@ -23,7 +23,7 @@ milvus:
   enabled: true
   persistence:
     storageClass: "{{ milvus.persistence.storageClass | default('') }}"
-    size: "{{ milvus.persistence.size | default('10Gi') }}"
+    size: "{{ milvus.persistence.size | default('20Gi') }}"
 {% endif %}
 
 {% if vector_databases_vector_store == "mssql" %}
