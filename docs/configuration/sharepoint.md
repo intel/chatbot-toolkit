@@ -41,7 +41,7 @@ Each SharePoint site must grant read/write access to the app registration, becau
 
 ## Configuration
 
-Set the following in `env/<name>/config.erag.yaml`:
+Set the following in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 chattool_keycloak_oidc_endpoint: "https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration"
@@ -70,13 +70,13 @@ A partial configuration is rejected at install time.
 Deploy or redeploy:
 
 ```bash
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
 Re-check the configuration against the live cluster:
 
 ```bash
-./toolkit_manager.sh validate erag --env <name>
+./toolkit_manager.sh validate chatbot --env <name>
 ```
 
 ## Managing SharePoint sites
@@ -204,7 +204,7 @@ The response reports how many files were queued for deletion:
 
 ## Scheduled synchronization
 
-Synchronization is manual by default. To run it periodically, set the following in `env/<name>/config.erag.yaml`:
+Synchronization is manual by default. To run it periodically, set the following in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 edp_scheduled_sync_enabled: true
@@ -222,7 +222,7 @@ The scheduled SharePoint task returns immediately when the integration is not co
 
 ## Role-based access control (RBAC)
 
-Enable RBAC in `env/<name>/config.erag.yaml`:
+Enable RBAC in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 edp_rbac_enabled: true

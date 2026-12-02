@@ -19,8 +19,8 @@
 # command.
 # =============================================================================
 
-name: "erag"
-layer: "erag"
+name: "chatbot"
+layer: "chatbot"
 
 # Opt-in. Backup requires CSI-snapshot-capable storage (storage_backend: nfs or
 # ceph) and velero_enabled: true, so it cannot be on by default.
@@ -86,7 +86,7 @@ namespace_order:
 # explicitly because Kubernetes NotIn would also match objects without the key.
 or_label_selectors:
   - matchLabels:
-      toolkit-manager.intel.com/layer: erag
+      toolkit-manager.intel.com/layer: chatbot
   - matchExpressions:
       - key: toolkit-manager.intel.com/layer
         operator: DoesNotExist

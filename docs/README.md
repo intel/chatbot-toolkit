@@ -5,7 +5,7 @@ what and why, **Get started** to stand it up, **Deploy** to choose a pipeline an
 further, then customize, operate, and look things up as needed.
 
 > [!IMPORTANT]
-> [Toolkit Manager](https://github.com/intel/toolkit-manager) installs and operates this toolkit. Clone **that** repository, run every command from its root, and `init erag` will fetch this one into `ext/` for you. See [Meet](overview/meet.md#where-the-pieces-live).
+> [Toolkit Manager](https://github.com/intel/toolkit-manager) installs and operates this toolkit. Clone **that** repository, run every command from its root, and `init chatbot` will fetch this one into `ext/` for you. See [Meet](overview/meet.md#where-the-pieces-live).
 
 ## Meet
 
@@ -22,7 +22,7 @@ Check your machine meets the bar, then deploy the stack and ingest a document.
 | Guide | What it covers |
 |-------|----------------|
 | [Prerequisites](getting-started/prerequisites.md) | RAG hardware sizing, software access, and the limited single-user option |
-| [Quick Start](getting-started/quickstart.md) | `init erag` to a working assistant, end to end |
+| [Quick Start](getting-started/quickstart.md) | `init chatbot` to a working assistant, end to end |
 
 ## Deploy
 
@@ -40,7 +40,7 @@ Change models, wire up identity and external data sources, and tune every knob.
 
 | Guide | What it covers |
 |-------|----------------|
-| [Configuration](configuration/configuration.md) | Every option in `config.erag.yaml`, and how overrides resolve |
+| [Configuration](configuration/configuration.md) | Every option in `config.chatbot.yaml`, and how overrides resolve |
 | [Models](configuration/models.md) | Changing the LLM, embedding, and reranking models; multilingual and accuracy features |
 | [Authentication](configuration/auth.md) | Keycloak SSO with Microsoft Entra ID, multi-factor auth, and Active Directory federation |
 | [SharePoint](configuration/sharepoint.md) | Ingesting from SharePoint Online, scheduled sync, and per-user site filtering |

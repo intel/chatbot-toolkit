@@ -8,7 +8,7 @@ Everything you need before Toolkit Manager installs Intel® Chatbot Toolkit on t
 
 ## Platform prerequisites
 
-Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The install target is `erag`. The platform provides Kubernetes, storage, observability, model serving, and authentication before the chatbot can be deployed.
+Toolkit Manager installs and operates Intel® Chatbot Toolkit on the platform. The install target is `chatbot`. The platform provides Kubernetes, storage, observability, model serving, and authentication before the chatbot can be deployed.
 
 > [!NOTE]
 > The platform prerequisites (OS, storage backends, node configuration, and SSH setup) are owned by Toolkit Manager. See:
@@ -40,7 +40,7 @@ The **limited single-user deployment** (32 cores / 64 GB RAM) is suitable only f
 ## Software prerequisites
 
 > [!IMPORTANT]
-> Gated models fail to deploy with an authorization error, not a clear message about the token. If you plan to serve Llama, Mistral, or Gemma, export `HF_TOKEN` **before** running `install erag`.
+> Gated models fail to deploy with an authorization error, not a clear message about the token. If you plan to serve Llama, Mistral, or Gemma, export `HF_TOKEN` **before** running `install chatbot`.
 
 - **Hugging Face model access:** Ensure you have the necessary access to download and use the models your deployment will serve. Gated models (Llama, Mistral, Gemma) require a [Hugging Face token](https://huggingface.co/settings/tokens) exported as `HF_TOKEN` before install.
 
@@ -68,7 +68,7 @@ When deploying on the minimum hardware configuration (60 logical cores / 128 GB 
 
 Model servers cache key-value pairs during inference. The default cache size (`10` GB) must be reduced to `1` GB for minimum-hardware deployments.
 
-Edit the model catalog **after** running `init erag` (it creates the catalog at `env/<name>/models-rag.yaml`):
+Edit the model catalog **after** running `init chatbot` (it creates the catalog at `env/<name>/models-rag.yaml`):
 
 ```bash
 nano env/<name>/models-rag.yaml
@@ -96,7 +96,7 @@ Repeat for every model in `inference_models` (LLM, embedding, reranking).
 
 ### Limited single-user (32 cores / 64 GB) additional steps
 
-For the **32 logical cores / 64 GB RAM** configuration, also set the following in `env/<name>/config.erag.yaml` before running `install erag`:
+For the **32 logical cores / 64 GB RAM** configuration, also set the following in `env/<name>/config.chatbot.yaml` before running `install chatbot`:
 
 ```yaml
 hpa_enabled: false                  # disable Horizontal Pod Autoscaling
