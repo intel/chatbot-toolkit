@@ -150,7 +150,7 @@ The local `admin` signs in on the same login form; see [Telemetry](../configurat
 
 | Issue | Fix |
 |-------|-----|
-| Pods stuck pending | `kubectl describe pod <name> -n <namespace>`. For minimum hardware, verify [tuning steps](prerequisites.md#deploying-on-minimum-hardware). |
+| Pods stuck pending | `kubectl describe pod <name> -n <namespace>`. |
 | Models not deploying | Gated models need `export HF_TOKEN="hf_..."` before install. |
 | Connection test fails | Wait for all pods `Running` in the pipeline namespace. |
 | Install fails | Check `env/local/logs/install-chatbot-*.log`, then re-run (idempotent). |

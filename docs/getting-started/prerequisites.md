@@ -57,55 +57,6 @@ For those topics, see:
 
 ---
 
-## Deploying on Minimum Hardware
-
-When deploying on the minimum hardware configuration (60 logical cores / 128 GB RAM), additional tuning is required: reduce the vLLM KV cache to `1` GB and the LLM's vLLM server to `24` CPUs.
-
-### KV cache reduction (required)
-
-Model servers cache key-value pairs during inference. The default cache size (`10` GB) must be reduced to `1` GB for minimum-hardware deployments.
-
-Edit the model catalog **after** running `init chatbot` (it creates the catalog at `env/<name>/models-rag.yaml`):
-
-```bash
-nano env/<name>/models-rag.yaml
-```
-
-Find the models you will deploy and reduce their `VLLM_CPU_KVCACHE_SPACE` setting from `"10"` to `"1"`:
-
-```yaml
-  - name: llama3-8b-awq
-    model_id: casperhansen/llama-3-8b-instruct-awq
-    category: llm
-    runtime: vllm
-    server_version: "0.24.0"
-    cpu: 24                          # reduced from 32 (see below)
-    memory: 24Gi
-    env:
-      VLLM_CPU_KVCACHE_SPACE: "1"    # reduced from "10"
-    args: [--max-num-seqs, "32", ...]
-```
-
-Repeat for every model in `inference_models` (LLM, embedding, reranking).
-
-> [!IMPORTANT]
-> Reducing the KV cache from `10` GB to `1` GB significantly lowers vLLM memory usage but reduces the number of concurrent requests each model can cache. On the 60-core minimum this caps multi-user concurrency; size the host above the minimum if you need more concurrent requests.
-
-### LLM CPU reduction (required)
-
-The LLMs in the catalog request `32` CPUs for their vLLM server by default. On 60 logical cores that leaves too few CPUs for the rest of the stack, so reduce the LLM you deploy to `24` CPUs in the same `env/<name>/models-rag.yaml`:
-
-```yaml
-  - name: llama3-8b-awq
-    category: llm
-    runtime: vllm
-    cpu: 24                          # reduced from 32
-```
-
-This applies to the LLMs that default to `cpu: 32`. Embedding and reranking models keep their defaults. A smaller vLLM server generates tokens more slowly.
-
----
-
 ## Next steps
 
 Once prerequisites are met, proceed to [Quickstart](quickstart.md) to deploy Intel® Chatbot Toolkit.
