@@ -495,9 +495,9 @@
         )
         + ['--wait', '--wait-timeout', '1200']
       }}
-  environment: "{{ _inference_models_mm_env | combine(_mm_deploy_env) }}"
+  environment: "{{ _inference_models_mm_env | combine(_inference_models_deploy_env) }}"
   vars:
-    _mm_deploy_env:
+    _inference_models_deploy_env:
       MM_CPU_POLICY: "{{ kubernetes_cpu_policy | default('nri-balloons') }}"
       # Accelerator plumbing (see defaults/main.yaml). On intel-gpu: MM_VLLM_RUNTIME
       # swaps the logical `vllm` runtime for vllm-xpu and MM_ACCEL_RESOURCE
