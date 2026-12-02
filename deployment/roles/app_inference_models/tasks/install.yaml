@@ -58,10 +58,8 @@
   # Seeded by the first task in this file from deployment/models.yaml (force: false,
   # so an operator's edits to the env copy survive) — not by toolkit_manager.sh init,
   # which seeds env/<env>/models.yaml from the inference repo's catalog.
-  # Must match MM_CONFIG below so baseline sizing sees the same catalog the
-  # deploy step uses.
   ansible.builtin.set_fact:
-    _mm_catalog: "{{ lookup('file', env_dir + '/models-rag.yaml') | from_yaml }}"
+    _mm_catalog: "{{ lookup('file', _inference_models_mm_env.MM_CONFIG) | from_yaml }}"
 
 # Without this, a name with no catalog entry yields Undefined below and every
 # `_sizing_baseline.<role>.cpu | default(...)` fails on the attribute access
