@@ -114,6 +114,8 @@ spec:
               name: user-cache
             - mountPath: /home/user/.config
               name: user-config
+            - mountPath: /dev/shm
+              name: dshm
       volumes:
         - name: tmp
           emptyDir: {}
@@ -121,6 +123,10 @@ spec:
           emptyDir: {}
         - name: user-config
           emptyDir: {}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
