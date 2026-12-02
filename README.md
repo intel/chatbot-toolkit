@@ -14,7 +14,7 @@
 > [!IMPORTANT]
 > **This repository is not used on its own.**
 > [**Toolkit Manager**](https://github.com/intel/toolkit-manager)
-> installs and operates it. Install the platform first. Toolkit Manager clones this repository to
+> installs and operates it. Toolkit Manager clones this repository to
 > `ext/chatbot-toolkit/` and brings up the Kubernetes cluster, the platform services
 > (cert-manager, Istio, MetalLB, Envoy Gateway, PostgreSQL, Keycloak,
 > SeaweedFS, observability), and [Intel® Inference Toolkit](https://github.com/intel/inference-toolkit) that this toolkit depends on.
