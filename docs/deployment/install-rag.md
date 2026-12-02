@@ -15,7 +15,7 @@ The platform and Intel® Inference Toolkit must be installed first: [Platform Qu
 ## Deployment workflow
 
 > [!IMPORTANT]
-> Run every command from the **Toolkit Manager** repo root, not from this repository. `init erag` clones this repository into `ext/enterprise.ai-erag` at a pinned revision.
+> Run every command from the **Toolkit Manager** repo root, not from this repository. `init erag` clones this repository into `ext/chatbot-toolkit` at a pinned revision.
 
 ### Step 1 - Initialize
 
@@ -154,7 +154,7 @@ The Keycloak realm, clients, roles, users and groups were renamed (realm `Enterp
 
 | Issue | Resolution |
 |-------|------------|
-| **Test deployment** | ChatQnA: `cd .../ext/enterprise.ai-erag/deployment && ./scripts/test_connection.sh`. DocSum: `./scripts/test_docsum.sh`. Translation: `./scripts/test_translation.sh`. |
+| **Test deployment** | ChatQnA: `cd .../ext/chatbot-toolkit/deployment && ./scripts/test_connection.sh`. DocSum: `./scripts/test_docsum.sh`. Translation: `./scripts/test_translation.sh`. |
 | **Debug tool** | [Debug Tool Guide](../faq-and-troubleshooting/troubleshooting.md) collects diagnostics. |
 | **Status check** | `./toolkit_manager.sh status --env <name>` |
 | **Pods stuck pending** | `kubectl describe pod <name> -n <namespace>`. Minimum hardware: verify [tuning steps](../getting-started/prerequisites.md#deploying-on-minimum-hardware). |

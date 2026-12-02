@@ -14,7 +14,7 @@ A complete retrieval-augmented generation application you deploy on your own har
 
 ### Which repository do I clone?
 
-Clone `github.com/intel/toolkit-manager` and run every command from its root. `init erag` clones this repository into `ext/enterprise.ai-erag` at a pinned revision. You never clone this repository directly to deploy it.
+Clone `github.com/intel/toolkit-manager` and run every command from its root. `init erag` clones this repository into `ext/chatbot-toolkit` at a pinned revision. You never clone this repository directly to deploy it.
 
 ### Do I have to install the platform before Intel® Chatbot Toolkit?
 
@@ -126,7 +126,7 @@ Yes, through the Model Context Protocol gateway. It is off by default; set `mcp_
 
 ### How do I check that the deployment is healthy?
 
-`./toolkit_manager.sh status --env <name>` for namespaces, pods, and endpoints, and `./toolkit_manager.sh validate erag --env <name>` for health checks. The pipeline test scripts under `ext/enterprise.ai-erag/deployment/scripts/` send a real request.
+`./toolkit_manager.sh status --env <name>` for namespaces, pods, and endpoints, and `./toolkit_manager.sh validate erag --env <name>` for health checks. The pipeline test scripts under `ext/chatbot-toolkit/deployment/scripts/` send a real request.
 
 ### Where are the logs?
 

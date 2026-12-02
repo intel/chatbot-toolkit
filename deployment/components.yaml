@@ -61,6 +61,8 @@ components:
     layer: erag
     enabled: "{{ apisix_enabled | default(true) | bool }}"
     depends_on: [app_pre_install]
+    # Publishes into the gateway namespace, which label teardown does not touch.
+    teardown: both
 
   - name: app_chat_history
     layer: erag
@@ -91,6 +93,8 @@ components:
     layer: erag
     enabled: "{{ edp_enabled | default(false) | bool }}"
     depends_on: [app_vector_databases, app_apisix, app_hpa]
+    # Publishes into the gateway namespace, which label teardown does not touch.
+    teardown: both
     # Created by the Keycloak client-secret Job (kubectl apply).
     ownership_declared:
       - {kind: Secret, name: keycloak-minio-secret}
@@ -99,11 +103,15 @@ components:
     layer: erag
     enabled: "{{ mcp_enabled | default(false) | bool }}"
     depends_on: [app_edp, app_keycloak_config]
+    # Publishes into the gateway namespace, which label teardown does not touch.
+    teardown: both
 
   - name: app_ui
     layer: erag
     enabled: "{{ ui_enabled | default(false) | bool }}"
     depends_on: [app_pipeline, app_apisix]
+    # Publishes into the gateway namespace, which label teardown does not touch.
+    teardown: both
 
   # --- Reboot recovery ---
   # Repairs ambient capture after a reboot; sidecars (OpenShift) have nothing to repair.

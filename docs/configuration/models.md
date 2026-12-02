@@ -200,7 +200,7 @@ Run `./model-manager --help` for the full list of flags and environment variable
 
 | Topic | Link |
 |-------|------|
-| Model catalog structure and runtime settings | [`ext/enterprise.ai-inference/docs/configuration/catalog.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md) |
-| Supported serving runtimes (vLLM, OpenVINO) | [`ext/enterprise.ai-inference/docs/configuration/runtimes.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/runtimes.md) |
+| Model catalog structure and runtime settings | [`ext/inference-toolkit/docs/configuration/catalog.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md) |
+| Supported serving runtimes (vLLM, OpenVINO) | [`ext/inference-toolkit/docs/configuration/runtimes.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/runtimes.md) |
 | Performance tuning and sizing | [`performance.md`](performance.md) |
 | Pipeline variants and flavours | [`../deployment/pipelines.md`](../deployment/pipelines.md) |

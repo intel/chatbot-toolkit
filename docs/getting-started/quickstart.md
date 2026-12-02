@@ -97,7 +97,7 @@ kubectl get pods -n llm-inference; kubectl get pods -n chatqna; kubectl get pods
 Test the pipeline:
 
 ```bash
-cd ext/enterprise.ai-erag/deployment
+cd ext/chatbot-toolkit/deployment
 ./scripts/test_connection.sh       # ChatQnA
 ./scripts/test_docsum.sh           # DocSum
 ./scripts/test_translation.sh      # Translation

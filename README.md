@@ -14,8 +14,8 @@
 > [!IMPORTANT]
 > **This repository is not used on its own.**
 > [**Toolkit Manager**](https://github.com/intel/toolkit-manager)
-> installs and operates it. Toolkit Manager clones this repository to
-> `ext/enterprise.ai-erag/` and brings up the Kubernetes cluster, the platform services
+> installs and operates it. Install the platform first. Toolkit Manager clones this repository to
+> `ext/chatbot-toolkit/` and brings up the Kubernetes cluster, the platform services
 > (cert-manager, Istio, MetalLB, Envoy Gateway, PostgreSQL, Keycloak,
 > SeaweedFS, observability), and [Intel® Inference Toolkit](https://github.com/intel/inference-toolkit) that this toolkit depends on.
 > Every command below runs from the **Toolkit Manager repo root**, not from here.
@@ -110,7 +110,7 @@ Sign in as the admin user, open the **Admin Panel → Data Ingestion** tab, and 
 To verify the pipeline from the command line instead:
 
 ```bash
-cd ext/enterprise.ai-erag/deployment
+cd ext/chatbot-toolkit/deployment
 ./scripts/test_connection.sh    # ChatQnA; use test_docsum.sh or test_translation.sh for those flavours
 ```
 

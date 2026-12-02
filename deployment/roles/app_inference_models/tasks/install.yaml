@@ -46,7 +46,7 @@
     that: _mm_stat.stat.exists
     fail_msg: >-
       model-manager not found at {{ inference_model_manager_path }}.
-      Ensure enterprise.ai-inference is cloned under <repo_dir>/ext/.
+      Ensure inference-toolkit is cloned under <repo_dir>/ext/.
 
 # -----------------------------------------------------------------------------
 # Replica sizing: shrink LLM CPU and cap replica count so that
