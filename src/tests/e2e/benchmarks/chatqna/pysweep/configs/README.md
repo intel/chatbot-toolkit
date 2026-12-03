@@ -37,6 +37,7 @@ combination.
 |---|---|
 | `llms.max_new_tokens` | Tokens the LLM may generate per request. |
 | `retriever.k` | Documents the retriever fetches per query. |
+| `retriever.rbac` | `true`/`false`: whether the retriever asks EDP for the caller's buckets on every query and filters the vector search to them (`VECTOR_DB_RBAC`). Set in the `chatqna` GMConnector's `Retriever` step config, which GMC renders as container env and keeps through its periodic re-render (a direct ConfigMap or Deployment edit is reverted within about 10 h, restarting the retriever). Each change rolls the retriever pod once, before the runs; the observed value is read from the running pod. Vectors already carry their bucket, so nothing is re-ingested. EDP's storage auth stays as installed (`edp_rbac_enabled`), and `install erag` resets the GMConnector. |
 | `reranker.top_n` | Of those, how many survive reranking and reach the prompt (the LLM's input length). Values above the live `k` all give the same prompt. |
 
 **Client knobs** are `benchmark.py`'s options. All are required, so no run
