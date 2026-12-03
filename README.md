@@ -119,7 +119,7 @@ cd ext/chatbot-toolkit/deployment
 | Area | Component | What it gives you |
 |---|---|---|
 | Ingestion | Enhanced Data Preparation (EDP) | Extract, split, and embed documents from the object store or SharePoint, with opt-in scheduled sync |
-| Retrieval | Vector database + reranking | Redis Cluster, PGVector, or Microsoft SQL Server backends, with opt-in per-user access control on the index |
+| Retrieval | Vector database + reranking | Milvus (default), Redis Cluster, PGVector, or Microsoft SQL Server backends, with opt-in per-user access control on the index |
 | Pipelines | GMC operator + composer | ChatQnA, DocSum, AudioQnA, and translation flows, composed from shared steps |
 | Safety | Guardrail microservices | Query filtering on by default; response filtering via the `output_guard` variant, ingestion filtering via `edp_dp_guard_enabled` |
 | Access | Keycloak OIDC + APISIX | Single sign-on, realm roles per persona, and opt-in per-user document scoping |
