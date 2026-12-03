@@ -81,7 +81,7 @@ Find the models you will deploy and reduce their `VLLM_CPU_KVCACHE_SPACE` settin
     model_id: casperhansen/llama-3-8b-instruct-awq
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 24Gi
     env:
