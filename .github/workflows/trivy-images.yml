@@ -1,0 +1,110 @@
+---
+name: "Trivy - Images"
+run-name: "Trivy - Images (${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH || github.ref_name }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to scan (default: TRIVY_DEFAULT_BRANCH variable)"
+        required: false
+        type: string
+  schedule:
+    - cron: '0 0 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    name: "Read image list"
+    uses: ./.github/workflows/read-images-reusable.yml
+    with:
+      ref: ${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH }}
+
+  trivy-db:
+    name: "Download Trivy DB"
+    runs-on: intel-ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+    steps:
+      - name: Harden the runner (audit all outbound calls)
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.74.0
+          cache: true
+
+      - name: Download Trivy DB
+        run: trivy image --download-db-only
+
+      - name: Save Trivy DB
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .cache/trivy/db
+          key: trivy-db-${{ github.run_id }}
+
+  build-and-scan:
+    name: "Build & Scan - ${{ matrix.name }}"
+    needs: [ read, trivy-db ]
+    strategy:
+      matrix: ${{ fromJson(needs.read.outputs.matrix) }}
+      fail-fast: false
+    uses: ./.github/workflows/trivy-images-build-scan-reusable.yml
+    with:
+      image_name: ${{ matrix.image_name }}
+      dockerfile_path: ${{ matrix.dockerfile_path }}
+      docker_context: ${{ matrix.docker_context }}
+      ref: ${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH }}
+
+  summary:
+    name: "Summarization"
+    needs: build-and-scan
+    if: always()
+    runs-on: intel-ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner (audit all outbound calls)
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/custom_tools/trivy
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12.14'
+
+      - name: Download scan results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: trivy-*
+          path: results
+
+      - name: List downloaded files
+        run: mkdir -p results && ls -R results
+
+      - name: Run summary script
+        run: python .github/custom_tools/trivy/summary_builder_all.py results results/summary-all.csv --strip-prefix trivy-
+
+      - name: Upload final archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: trivy-results-archive
+          path: results
+          retention-days: 30
