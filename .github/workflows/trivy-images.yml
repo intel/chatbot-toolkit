@@ -1,5 +1,6 @@
 ---
 name: "Trivy - Images"
+run-name: "Trivy - Images (${{ vars.TRIVY_BRANCH || github.head_ref || github.ref_name }})"
 
 on:
   workflow_dispatch:
@@ -20,6 +21,8 @@ jobs:
   read:
     name: "Read image list"
     uses: ./.github/workflows/read-images-reusable.yml
+    with:
+      ref: ${{ vars.TRIVY_BRANCH }}
 
   trivy-db:
     name: "Download Trivy DB"
@@ -59,6 +62,7 @@ jobs:
       image_name: ${{ matrix.image_name }}
       dockerfile_path: ${{ matrix.dockerfile_path }}
       docker_context: ${{ matrix.docker_context }}
+      ref: ${{ vars.TRIVY_BRANCH }}
 
   summary:
     name: "Summarization"
