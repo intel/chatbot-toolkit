@@ -13,6 +13,7 @@ from pydantic import (
     ConfigDict,
     NonNegativeInt,
     PositiveInt,
+    StrictBool,
     StringConstraints,
     ValidationError,
 )
@@ -33,6 +34,7 @@ from .client_args import (
 from .properties.max_tokens import MaxNewTokens
 from .properties.reranker_top_n import RerankerTopN
 from .properties.retriever_k import RetrieverK
+from .properties.retriever_rbac import RetrieverRbac
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +78,7 @@ ClientCombination = tuple[ClientSetting, ...]
 MaxTokensValue = PositiveInt | list[PositiveInt]
 # k=0 retrieves nothing; PositiveInt is also the app's own type.
 RetrieverKValue = PositiveInt | list[PositiveInt]
+RetrieverRbacValue = StrictBool | list[StrictBool]
 # top_n=0 leaves the prompt without context; PositiveInt is also the app's own type.
 RerankerTopNValue = PositiveInt | list[PositiveInt]
 
@@ -115,6 +118,7 @@ class LlmsConfig(_StrictModel):
 
 class RetrieverConfig(_StrictModel):
     k: Annotated[RetrieverKValue | None, PropertyBinding(RetrieverK)] = None
+    rbac: Annotated[RetrieverRbacValue | None, PropertyBinding(RetrieverRbac)] = None
 
 
 class RerankerConfig(_StrictModel):
