@@ -60,7 +60,7 @@ See the [Architecture reference](docs/reference/architecture.md) for the compone
 > [!NOTE]
 > **Prerequisites:** a Xeon host with 60 logical cores, 128 GB RAM, and 200 GB free disk;
 > Ubuntu 22.04/24.04; passwordless sudo; internet access; and Hugging Face access to the
-> default models. Full list, including the 32-core limited deployment → [Prerequisites](docs/getting-started/prerequisites.md).
+> default models. Full list → [Prerequisites](docs/getting-started/prerequisites.md).
 
 ### Step 1 - Install the stack
 

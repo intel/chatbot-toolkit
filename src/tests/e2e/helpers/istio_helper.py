@@ -221,7 +221,7 @@ class TestPod():
         self.namespace_name = namespace_name
         self.node_name = node_name
         if connection_type == ConnectionType.REDIS:
-            self.image = "redis:8.2.2"
+            self.image = "redis:8.2.11"
         elif connection_type == ConnectionType.POSTGRESQL:
             self.image = "postgres:16-alpine"
         elif connection_type == ConnectionType.MONGODB:

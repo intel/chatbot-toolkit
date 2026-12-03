@@ -76,8 +76,6 @@ For gated models (Llama, Mistral, Gemma):
 export HF_TOKEN="hf_your_token_here"
 ```
 
-For the limited single-user deployment (32 cores / 64 GB RAM), see [Prerequisites - Deploying on Minimum Hardware](prerequisites.md#deploying-on-minimum-hardware).
-
 ## Step 5 - Deploy
 
 ```bash
@@ -152,7 +150,7 @@ The local `admin` signs in on the same login form; see [Telemetry](../configurat
 
 | Issue | Fix |
 |-------|-----|
-| Pods stuck pending | `kubectl describe pod <name> -n <namespace>`. For minimum hardware, verify [tuning steps](prerequisites.md#deploying-on-minimum-hardware). |
+| Pods stuck pending | `kubectl describe pod <name> -n <namespace>`. |
 | Models not deploying | Gated models need `export HF_TOKEN="hf_..."` before install. |
 | Connection test fails | Wait for all pods `Running` in the pipeline namespace. |
 | Install fails | Check `env/local/logs/install-chatbot-*.log`, then re-run (idempotent). |
