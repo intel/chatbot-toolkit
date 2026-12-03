@@ -1,12 +1,12 @@
 ---
 name: "Trivy - Images"
-run-name: "Trivy - Images (${{ inputs.branch || vars.TRIVY_BRANCH || github.ref_name }})"
+run-name: "Trivy - Images (${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH || github.ref_name }})"
 
 on:
   workflow_dispatch:
     inputs:
       branch:
-        description: "Branch to scan (default: TRIVY_BRANCH variable)"
+        description: "Branch to scan (default: TRIVY_DEFAULT_BRANCH variable)"
         required: false
         type: string
   schedule:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.branch || vars.TRIVY_BRANCH || github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
     name: "Read image list"
     uses: ./.github/workflows/read-images-reusable.yml
     with:
-      ref: ${{ inputs.branch || vars.TRIVY_BRANCH }}
+      ref: ${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH }}
 
   trivy-db:
     name: "Download Trivy DB"
@@ -64,7 +64,7 @@ jobs:
       image_name: ${{ matrix.image_name }}
       dockerfile_path: ${{ matrix.dockerfile_path }}
       docker_context: ${{ matrix.docker_context }}
-      ref: ${{ inputs.branch || vars.TRIVY_BRANCH }}
+      ref: ${{ inputs.branch || vars.TRIVY_DEFAULT_BRANCH }}
 
   summary:
     name: "Summarization"
