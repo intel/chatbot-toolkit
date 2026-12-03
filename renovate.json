@@ -1,0 +1,65 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Python, JS, Go and Helm chart updates, one per package, each behind a checkbox on the Dependency Dashboard. Dockerfiles, GitHub Actions and image tags in Helm values are not covered.",
+  "extends": ["config:recommended"],
+  "dependencyDashboard": { "enabled": true, "title": "Renovate Dependency Dashboard" },
+  "dependencyDashboardApproval": true,
+  "minimumReleaseAge": "8 days",
+  "internalChecksFilter": "strict",
+  "commitBody": "Signed-off-by: {{{gitAuthor}}}",
+  "dependencyDashboardOSVVulnerabilitySummary": "unresolved",
+  "forkProcessing": "enabled",
+  "labels": ["dependencies", "renovate"],
+  "enabledManagers": ["pep621", "pip_requirements", "npm", "gomod", "helmv3", "custom.regex"],
+  "ignorePresets": [":ignoreModulesAndTests", "mergeConfidence:age-confidence-badges"],
+  "ignorePaths": ["**/node_modules/**"],
+  "vulnerabilityAlerts": {
+    "description": "Fixes for Dependabot alerts wait for approval like every other update (Renovate's default opens them immediately), but skip minimumReleaseAge.",
+    "enabled": true,
+    "dependencyDashboardApproval": true,
+    "minimumReleaseAge": null,
+    "prPriority": 10,
+    "dependencyDashboardCategory": "Security fixes",
+    "addLabels": ["security"]
+  },
+  "packageRules": [
+    {
+      "description": "Write major caps as '<N', not '<N.0.0': Renovate keeps the precision of the cap when it moves a range, so '<2.0.0' would become '<3.52.0' instead of '<4'.",
+      "matchManagers": ["pep621", "npm"],
+      "rangeStrategy": "update-lockfile"
+    },
+    {
+      "matchManagers": ["pep621", "pip_requirements"],
+      "addLabels": ["python"],
+      "dependencyDashboardCategory": "Python"
+    },
+    {
+      "matchManagers": ["npm"],
+      "addLabels": ["javascript"],
+      "dependencyDashboardCategory": "UI (npm)"
+    },
+    {
+      "matchManagers": ["gomod"],
+      "addLabels": ["go"],
+      "dependencyDashboardCategory": "Go",
+      "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"]
+    },
+    {
+      "matchDatasources": ["helm"],
+      "addLabels": ["helm"],
+      "dependencyDashboardCategory": "Helm charts"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "SeaweedFS Helm chart, installed by Ansible with the version pinned in the EDP values file.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^deployment/components/edp/values\\.yaml$/"],
+      "matchStrings": [
+        "seaweedfs:\\n(?:[ \\t]+.*\\n)*?[ \\t]+version:[ \\t]*\"(?<currentValue>[^\"]+)\"\\n[ \\t]+repo:[ \\t]*\"(?<registryUrl>[^\"]+)\""
+      ],
+      "depNameTemplate": "seaweedfs",
+      "datasourceTemplate": "helm"
+    }
+  ]
+}
