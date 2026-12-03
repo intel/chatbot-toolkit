@@ -145,16 +145,16 @@ models:
     args: [ --gpu-memory-utilization, "0.7" ]
 
   # Reranker — BGE reranker for RAG pipelines
-  # Stays on 0.19.1: on 0.34 it is slower (more queueing and prefill time) and needs ~5.7Gi.
+  # 0.34 runs the scheduler in its own process: keep the runtime's 1 reserved CPU for it
+  # (with 0 it shares the compute cores). Needs ~5.7Gi on 0.34 (3.5Gi on 0.19.1).
   - name: bge-reranker-v2-m3
     model_id: BAAI/bge-reranker-v2-m3
     category: rerank
     runtime: vllm
-    server_version: "0.19.1"
+    server_version: "0.34.0"
     cpu: 4
-    memory: 6Gi
-    env:
-      VLLM_CPU_NUM_OF_RESERVED_CPU: 0
+    memory: 8Gi
+    args: [ --max-num-seqs, "256" ]   # the 0.19.1 version default
 
 
   # Embedding — multilingual E5 large instruct (1024-dim, 512-token window)
