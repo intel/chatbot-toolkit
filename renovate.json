@@ -7,6 +7,7 @@
   "minimumReleaseAge": "8 days",
   "internalChecksFilter": "strict",
   "commitBody": "Signed-off-by: {{{gitAuthor}}}",
+  "dependencyDashboardOSVVulnerabilitySummary": "unresolved",
   "forkProcessing": "enabled",
   "labels": ["dependencies", "renovate"],
   "enabledManagers": ["pep621", "pip_requirements", "npm", "gomod", "helmv3", "custom.regex"],
@@ -17,6 +18,8 @@
     "enabled": true,
     "dependencyDashboardApproval": true,
     "minimumReleaseAge": null,
+    "prPriority": 10,
+    "dependencyDashboardCategory": "Security fixes",
     "addLabels": ["security"]
   },
   "packageRules": [
@@ -27,20 +30,24 @@
     },
     {
       "matchManagers": ["pep621", "pip_requirements"],
-      "addLabels": ["python"]
+      "addLabels": ["python"],
+      "dependencyDashboardCategory": "Python"
     },
     {
       "matchManagers": ["npm"],
-      "addLabels": ["javascript"]
+      "addLabels": ["javascript"],
+      "dependencyDashboardCategory": "UI (npm)"
     },
     {
       "matchManagers": ["gomod"],
       "addLabels": ["go"],
+      "dependencyDashboardCategory": "Go",
       "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"]
     },
     {
       "matchDatasources": ["helm"],
-      "addLabels": ["helm"]
+      "addLabels": ["helm"],
+      "dependencyDashboardCategory": "Helm charts"
     }
   ],
   "customManagers": [
