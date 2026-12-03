@@ -12,8 +12,7 @@ on:
   issues:
     types: [edited]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: renovate
@@ -21,12 +20,13 @@ concurrency:
 
 jobs:
   renovate:
-    # On issue edits, run only for the dashboard and only when a box is ticked.
-    # Renovate's own rewrite of the dashboard leaves every box unticked, so it
-    # does not retrigger this workflow.
+    # On issue edits, run only for the dashboard (title as in renovate.json, opened
+    # by the token's user) and only when a box is ticked. Renovate's own rewrite of
+    # the dashboard leaves every box unticked, so it does not retrigger this workflow.
     if: >-
       github.event_name != 'issues' ||
-      (github.event.issue.title == 'Renovate: out-of-range dependency updates' &&
+      (github.event.issue.title == 'Renovate Dependency Dashboard' &&
+       github.event.issue.user.login == vars.RENOVATE_USER &&
        contains(github.event.issue.body, '- [x] <!--'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -41,6 +41,8 @@ jobs:
         with:
           # Fine-grained PAT, this repository only. Repository permissions:
           # Contents, Pull requests, Issues: read and write; Metadata, Dependabot alerts: read.
+          # Repository variables: RENOVATE_USER (the PAT's login) and
+          # RENOVATE_GIT_AUTHOR ("Name <email>" of that user, for the DCO sign-off).
           token: ${{ secrets.RENOVATE_TOKEN }}
           renovate-version: "44.244.2"
         env:
@@ -48,4 +50,5 @@ jobs:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
+          RENOVATE_GIT_AUTHOR: ${{ vars.RENOVATE_GIT_AUTHOR }}
           LOG_LEVEL: info
