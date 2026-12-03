@@ -1,5 +1,5 @@
 ---
-name: "Sec :: Build and Scan (Trivy)"
+name: "Trivy - Images: build and scan"
 
 on:
   workflow_call:
@@ -19,7 +19,7 @@ on:
         type: string
     outputs:
       scan-status:
-        description: "Outcome of the scan: 'error', 'vulnerable', or 'clean' (see trivy-reusable.yml)"
+        description: "Outcome of the scan: 'error', 'vulnerable', or 'clean' (see trivy-images-scan-reusable.yml)"
         value: ${{ jobs.scan.outputs.scan-status }}
 
 permissions:
@@ -61,6 +61,6 @@ jobs:
   scan:
     name: "Scan"
     needs: build
-    uses: ./.github/workflows/trivy-reusable.yml
+    uses: ./.github/workflows/trivy-images-scan-reusable.yml
     with:
       image_name: ${{ inputs.image_name }}

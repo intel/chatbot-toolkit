@@ -1,5 +1,5 @@
 ---
-name: "Sec :: Trivy reusable"
+name: "Trivy - Images: scan"
 
 on:
   workflow_call:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   scan:
-    name: "Scan"
+    name: "Trivy"
     runs-on: intel-ubuntu-latest
     timeout-minutes: 90
     outputs:

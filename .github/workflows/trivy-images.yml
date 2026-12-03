@@ -57,7 +57,7 @@ jobs:
     strategy:
       matrix: ${{ fromJson(needs.read.outputs.matrix) }}
       fail-fast: false
-    uses: ./.github/workflows/trivy-build-and-scan-reusable.yml
+    uses: ./.github/workflows/trivy-images-build-scan-reusable.yml
     with:
       image_name: ${{ matrix.image_name }}
       dockerfile_path: ${{ matrix.dockerfile_path }}
