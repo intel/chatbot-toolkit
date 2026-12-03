@@ -91,7 +91,7 @@ jobs:
           path: results
 
       - name: List downloaded files
-        run: ls -R results
+        run: mkdir -p results && ls -R results
 
       - name: Run summary script
         run: python .github/custom_tools/trivy/summary_builder_all.py results results/summary-all.csv --strip-prefix trivy-

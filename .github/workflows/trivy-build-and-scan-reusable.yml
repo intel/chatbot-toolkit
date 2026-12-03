@@ -46,9 +46,9 @@ jobs:
         env:
           IMAGE_NAME: ${{ inputs.image_name }}
           DOCKERFILE_PATH: ${{ inputs.dockerfile_path }}
-          DOCKER_CONTEXT: ${{ inputs.docker_context }}
+          BUILD_CONTEXT: ${{ inputs.docker_context }}
         run: |
-          docker build --pull --no-cache -f "$DOCKERFILE_PATH" -t "$IMAGE_NAME:latest" "$DOCKER_CONTEXT"
+          docker build --pull --no-cache -f "$DOCKERFILE_PATH" -t "$IMAGE_NAME:latest" "$BUILD_CONTEXT"
           docker save "$IMAGE_NAME:latest" -o "$IMAGE_NAME.tar"
 
       - name: Upload image artifact
