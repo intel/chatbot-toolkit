@@ -58,10 +58,8 @@
   # Seeded by the first task in this file from deployment/models.yaml (force: false,
   # so an operator's edits to the env copy survive) — not by toolkit_manager.sh init,
   # which seeds env/<env>/models.yaml from the inference repo's catalog.
-  # Must match MM_CONFIG below so baseline sizing sees the same catalog the
-  # deploy step uses.
   ansible.builtin.set_fact:
-    _mm_catalog: "{{ lookup('file', env_dir + '/models-rag.yaml') | from_yaml }}"
+    _mm_catalog: "{{ lookup('file', _inference_models_mm_env.MM_CONFIG) | from_yaml }}"
 
 # Without this, a name with no catalog entry yields Undefined below and every
 # `_sizing_baseline.<role>.cpu | default(...)` fails on the attribute access
@@ -495,24 +493,21 @@
         )
         + ['--wait', '--wait-timeout', '1200']
       }}
-  environment:
-    KUBECONFIG: "{{ lookup('env', 'KUBECONFIG') }}"
-    MM_CONFIG: "{{ env_dir }}/models-rag.yaml"
-    # The wrapper prompts for an env when several exist under env/ and hard-fails
-    # with no tty. Pass the env the installer already resolved from --env.
-    ES_ENV: "{{ env_dir | basename }}"
-    MM_CPU_POLICY: "{{ kubernetes_cpu_policy | default('nri-balloons') }}"
-    # Accelerator plumbing (see defaults/main.yaml). On intel-gpu: MM_VLLM_RUNTIME
-    # swaps the logical `vllm` runtime for vllm-xpu and MM_ACCEL_RESOURCE
-    # (gpu.intel.com/xe) is requested per pod; MM_ACCEL_RENDER_GID adds the host
-    # `render` group as a pod supplementalGroup so the non-root vLLM-XPU pod can
-    # enumerate the GPU. All empty on CPU (and whenever the profile leaves them
-    # unset), so model-manager emits none of the GPU wiring. A model's per-entry
-    # accelerator: (passed as --accelerator above) overrides MM_ACCELERATOR.
-    MM_ACCELERATOR: "{{ kubernetes_accelerator | default('cpu') }}"
-    MM_VLLM_RUNTIME: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).vllm_runtime | default('') }}"
-    MM_ACCEL_RESOURCE: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).k8s_resource | default('') }}"
-    MM_ACCEL_RENDER_GID: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).render_group_gid | default('') }}"
+  environment: "{{ _inference_models_mm_env | combine(_inference_models_deploy_env) }}"
+  vars:
+    _inference_models_deploy_env:
+      MM_CPU_POLICY: "{{ kubernetes_cpu_policy | default('nri-balloons') }}"
+      # Accelerator plumbing (see defaults/main.yaml). On intel-gpu: MM_VLLM_RUNTIME
+      # swaps the logical `vllm` runtime for vllm-xpu and MM_ACCEL_RESOURCE
+      # (gpu.intel.com/xe) is requested per pod; MM_ACCEL_RENDER_GID adds the host
+      # `render` group as a pod supplementalGroup so the non-root vLLM-XPU pod can
+      # enumerate the GPU. All empty on CPU (and whenever the profile leaves them
+      # unset), so model-manager emits none of the GPU wiring. A model's per-entry
+      # accelerator: (passed as --accelerator above) overrides MM_ACCELERATOR.
+      MM_ACCELERATOR: "{{ kubernetes_accelerator | default('cpu') }}"
+      MM_VLLM_RUNTIME: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).vllm_runtime | default('') }}"
+      MM_ACCEL_RESOURCE: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).k8s_resource | default('') }}"
+      MM_ACCEL_RENDER_GID: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).render_group_gid | default('') }}"
   loop: "{{ inference_models }}"
   loop_control:
     label: "{{ item.name }} ({{ item.role }})"
