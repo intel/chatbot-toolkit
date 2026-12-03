@@ -28,7 +28,7 @@ milvus:
     enabled: true
   image:
     repository: "milvusdb/milvus"
-    tag: "v3.0.5"
+    tag: "v3.0.7"
     pullPolicy: "IfNotPresent"
   serviceAccount:
     name: milvus
