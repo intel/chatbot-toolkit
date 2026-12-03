@@ -69,6 +69,7 @@ How the toolkit is built and what it exposes.
 | [Architecture](reference/architecture.md) | Components, roles, namespaces, pipeline composition, and request flow |
 | [Container Images](reference/container-images.md) | Every image the deployment pulls, with its build context |
 | [Service Mesh](reference/service-mesh.md) | How RAG namespaces join the Istio ambient mesh, and the current mTLS posture |
+| [Notices](reference/notices.md) | Third-party software, model card guidance, and Intel's Human Rights Principles |
 
 ## User guides
 
