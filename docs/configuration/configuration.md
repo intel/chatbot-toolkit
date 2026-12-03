@@ -2,7 +2,7 @@
 
 [← Customize](../README.md#customize)
 
-RAG-specific settings in `env/<name>/config.erag.yaml`. This is the file you edit to change models, pipelines, storage, and features; the installer reads it on every `install erag` run and updates only the components a change affects.
+RAG-specific settings in `env/<name>/config.chatbot.yaml`. This is the file you edit to change models, pipelines, storage, and features; the installer reads it on every `install chatbot` run and updates only the components a change affects.
 
 > [!IMPORTANT]
 > The override surface is **flat**. The file is loaded with `-e @file`, which merges shallowly, so a nested dictionary replaces the role default entirely instead of merging into it. Keep keys at the top level.
@@ -10,12 +10,12 @@ RAG-specific settings in `env/<name>/config.erag.yaml`. This is the file you edi
 ## Overview
 
 ```bash
-./toolkit_manager.sh init erag --env local        # seeds config.erag.yaml
-vi env/local/config.erag.yaml                     # (optional) customize
-./toolkit_manager.sh install erag --env local     # deploys
+./toolkit_manager.sh init chatbot --env local        # seeds config.chatbot.yaml
+vi env/local/config.chatbot.yaml                     # (optional) customize
+./toolkit_manager.sh install chatbot --env local     # deploys
 ```
 
-Defaults: ChatQnA base, all components enabled, three models (LLM, embedding, reranking), Redis cluster vector store.
+Defaults: ChatQnA base, all components enabled, three models (LLM, embedding, reranking), Milvus vector store.
 
 Edit when:
 
@@ -75,7 +75,7 @@ inference_models:
 
 Each model name correspods to model definition defined in `env/<name>/models-rag.yaml` (seeded from `deployment/models.yaml`). Roles: `llm`, `embedding`, `reranking` are adding specific VLLM parameters to specific VLLM categories.
 
-If you'd like to use a model, not listed in `models-rag.yaml`, add a new entry there with `name` + `model_id` and reference to it in `config.erag.yaml`.
+If you'd like to use a model, not listed in `models-rag.yaml`, add a new entry there with `name` + `model_id` and reference to it in `config.chatbot.yaml`.
 
 Changing models: edit and re-install. Auto undeploys old, deploys new, downloads weights, waits for readiness. **Changing embedding invalidates index** - re-ingest all documents.
 
@@ -86,13 +86,13 @@ See [models.md](models.md).
 | Setting | Default | Options |
 |---------|---------|---------|
 | `vector_databases_namespace` | `vdb` | |
-| `vector_databases_vector_store` | `redis-cluster` | `redis-cluster` \| `mssql` \| `milvus` |
+| `vector_databases_vector_store` | `milvus` | `milvus` \| `redis-cluster` \| `mssql` |
 | `vector_databases_vector_datatype` | `FLOAT32` | |
 | `vector_databases_vector_dims` | `768` | Auto-detected; override if detection fails |
 
-Backends: **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy), **milvus**.
+Backends: **milvus** (default; standalone, purpose-built vector search), **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy).
 
-Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.erag.yaml`), mssql and milvus 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
+Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.chatbot.yaml`), mssql and milvus 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
 
 The installer generates the database password and hands the connection details to the services in the `vector-database-config` secret, in the pipeline and EDP namespaces.
 
@@ -115,7 +115,7 @@ kubectl exec -n vdb vdb-redis-cluster-0 -- redis-cli -a $REDIS_PASSWORD MODULE L
 
 A single Microsoft SQL Server Express Edition instance from Microsoft's official images. Express has feature and capacity limits (for example, 10 GB per database). Metrics are on port `4000`. Grafana dashboard: **VectorDB / Microsoft SQL Server**.
 
-You're responsible for accepting Microsoft's licensing terms (https://www.microsoft.com/en-us/useterms). With `mssql`, `install erag` stops and asks:
+You're responsible for accepting Microsoft's licensing terms (https://www.microsoft.com/en-us/useterms). With `mssql`, `install chatbot` stops and asks:
 
 ```text
 Do you accept the Microsoft SQL Server 2025 Express Edition EULA? [Y/N]
@@ -201,7 +201,7 @@ From `env/<name>/global_config.yaml`: **subdomain** (each service gets subdomain
 ## Full template
 
 ```yaml
-# config.erag.yaml - defaults
+# config.chatbot.yaml - defaults
 registry: "docker.io/intel"
 # tag: "3.0.0"
 # tag_override: false
@@ -237,7 +237,7 @@ inference_models:
 # edp_s3_compatible_access_key_id: ""
 # edp_s3_compatible_secret_access_key: ""
 # vector_databases_namespace: "vdb"
-# vector_databases_vector_store: "redis-cluster"
+# vector_databases_vector_store: "milvus"
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768
 # chattool_keycloak_oidc_endpoint: ""
@@ -252,9 +252,9 @@ inference_models:
 
 ## Changing values
 
-Edit `env/<name>/config.erag.yaml` and re-install, or override: `./toolkit_manager.sh install erag --env local -- -e mcp_enabled=true`.
+Edit `env/<name>/config.chatbot.yaml` and re-install, or override: `./toolkit_manager.sh install chatbot --env local -- -e mcp_enabled=true`.
 
-Precedence: CLI `-e` > `global_config.yaml` > `config.erag.yaml` > role defaults.
+Precedence: CLI `-e` > `global_config.yaml` > `config.chatbot.yaml` > role defaults.
 
 ## Related docs
 

@@ -60,32 +60,32 @@ See the [Architecture reference](docs/reference/architecture.md) for the compone
 > [!NOTE]
 > **Prerequisites:** a host with 60 logical cores (for example, an Intel® Xeon® processor), 128 GB RAM, and 200 GB free disk;
 > Ubuntu 22.04/24.04; passwordless sudo; internet access; and Hugging Face access to the
-> default models. Full list, including the 32-core limited deployment → [Prerequisites](docs/getting-started/prerequisites.md).
+> default models. Full list → [Prerequisites](docs/getting-started/prerequisites.md).
 
 ### Step 1 - Install the stack
 
-`init erag` clones this repo and Intel® Inference Toolkit, at the revisions the platform pins, and seeds the configuration for your chosen pipeline. `install erag` then brings up the platform underneath and deploys Intel® Chatbot Toolkit on top.
+`init chatbot` clones this repo and Intel® Inference Toolkit, at the revisions the platform pins, and seeds the configuration for your chosen pipeline. `install chatbot` then brings up the platform underneath and deploys Intel® Chatbot Toolkit on top.
 
 ```bash
 git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
 
 ./toolkit_manager.sh configure     # one-time machine prep (Python 3.11+, yq, kubectl, helm)
-./toolkit_manager.sh init erag     # clone this toolkit and its dependencies
-./toolkit_manager.sh install erag  # deploy everything
+./toolkit_manager.sh init chatbot     # clone this toolkit and its dependencies
+./toolkit_manager.sh install chatbot  # deploy everything
 ```
 
-Settings for this toolkit land in `env/local/config.erag.yaml`. Pick a different pipeline with `--flavour`:
+Settings for this toolkit land in `env/local/config.chatbot.yaml`. Pick a different pipeline with `--flavour`:
 
 ```bash
-./toolkit_manager.sh init erag --flavour docsum
+./toolkit_manager.sh init chatbot --flavour docsum
 ```
 
 > [!NOTE]
 > For any parameters, customization options or multinode deployment, refer to [documentation](docs/).
 
 > [!TIP]
-> `--env` defaults to `local`. Tear down with `./toolkit_manager.sh teardown erag`.
+> `--env` defaults to `local`. Tear down with `./toolkit_manager.sh teardown chatbot`.
 > Install and teardown are environment-scoped: if you installed with `--env prod`, you must
 > tear down with `--env prod`.
 
@@ -121,7 +121,7 @@ The last line reads `Test finished successfully`.
 | Area | Component | What it gives you |
 |---|---|---|
 | Ingestion | Enhanced Data Preparation (EDP) | Extract, split, and embed documents from the object store or SharePoint, with opt-in scheduled sync |
-| Retrieval | Vector database + reranking | Redis Cluster, PGVector, Milvus, or Microsoft SQL Server backends, with opt-in per-user access control on the index |
+| Retrieval | Vector database + reranking | Milvus (default), Redis Cluster, PGVector, or Microsoft SQL Server backends, with opt-in per-user access control on the index |
 | Pipelines | GMC operator + composer | ChatQnA, DocSum, AudioQnA, and translation flows, composed from shared steps |
 | Safety | Guardrail microservices | Query filtering on by default; response filtering via the `output_guard` variant, ingestion filtering via `edp_dp_guard_enabled` |
 | Access | Keycloak OIDC + APISIX | Single sign-on, realm roles per persona, and opt-in per-user document scoping |

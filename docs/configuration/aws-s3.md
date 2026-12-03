@@ -220,7 +220,7 @@ edp:
 
 Then run deployment as usual, an example for installation from the Toolkit Manager root:
 ```bash
-./toolkit_manager.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
 ## Cleanup

@@ -1,6 +1,6 @@
 ---
 # =============================================================================
-# Pipeline defaults — fetched via: toolkit_manager.sh init erag --flavour docsum
+# Pipeline defaults — fetched via: toolkit_manager.sh init chatbot --flavour docsum
 # =============================================================================
 
 # --- Container images ---

@@ -77,10 +77,10 @@ git clone https://github.com/intel/toolkit-manager.git
 cd toolkit-manager
 
 ./toolkit_manager.sh configure
-./toolkit_manager.sh init erag
+./toolkit_manager.sh init chatbot
 ```
 
-`init erag` clones this repository and Intel® Inference Toolkit into `ext/` at their pinned revisions. Every command from here runs from this directory.
+`init chatbot` clones this repository and Intel® Inference Toolkit into `ext/` at their pinned revisions. Every command from here runs from this directory.
 
 ### 2. Deploy the Kubernetes cluster on vSphere
 
@@ -91,7 +91,7 @@ If vSphere already provides the cluster, set `existing_kubernetes` in `env/local
 ### 3. Deploy Intel® Chatbot Toolkit
 
 ```bash
-./toolkit_manager.sh install erag
+./toolkit_manager.sh install chatbot
 ```
 
 This pulls in the `infrastructure`, `platform`, and `inference` installer targets first. Full walkthrough → [Deploy Intel® Chatbot Toolkit](install-rag.md).

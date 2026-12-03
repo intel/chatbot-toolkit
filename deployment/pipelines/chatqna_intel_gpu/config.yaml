@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 ---
 # =============================================================================
-# Pipeline defaults - fetched via: toolkit_manager.sh init erag --flavour chatqna_intel_gpu
+# Pipeline defaults - fetched via: toolkit_manager.sh init chatbot --flavour chatqna_intel_gpu
 # =============================================================================
 # Thin flavour: the ChatQnA graph (pipeline_type: chatqna) served on an Intel GPU.
 # EXPERIMENTAL: Intel discrete GPU (Arc B-Series / Battlemage / XPU) support is
@@ -68,7 +68,7 @@ inference_models:
 
 # --- Vector DB (app_vector_databases) ---
 # vector_databases_namespace: "vdb"
-# vector_databases_vector_store: "redis-cluster"    # redis-cluster | redis | mssql | pgvector | milvus
+# vector_databases_vector_store: "milvus"           # milvus | redis-cluster | redis | mssql | pgvector
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768         # auto-detected; override for unknown models
 

@@ -12,7 +12,7 @@
 #   .venv/bin/ansible-playbook -i env/<env>/inventory/hosts.yaml \
 #     -e env_dir=$(pwd)/env/<env> \
 #     -e @env/<env>/global_config.yaml \
-#     -e @env/<env>/config.erag.yaml \
+#     -e @env/<env>/config.chatbot.yaml \
 #     -e kubernetes_kubeconfig=$(pwd)/env/<env>/kubeconfig.yaml \
 #     ext/chatbot-toolkit/deployment/backup.yaml \
 #     -e backup_action=backup

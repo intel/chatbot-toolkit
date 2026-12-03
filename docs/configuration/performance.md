@@ -4,7 +4,7 @@ Recommendations for optimizing Intel® Chatbot Toolkit deployment performance.
 
 ## LLM Model Selection
 
-To change the LLM model, edit `inference_models` in `env/<name>/config.erag.yaml` before deploying the pipeline. Each entry maps to a model in `env/<name>/models-rag.yaml` (or `models.yaml`).
+To change the LLM model, edit `inference_models` in `env/<name>/config.chatbot.yaml` before deploying the pipeline. Each entry maps to a model in `env/<name>/models-rag.yaml` (or `models.yaml`).
 
 ```yaml
 inference_models:
@@ -28,15 +28,15 @@ Intel® Chatbot Toolkit supports the following vector database backends:
 | `mssql` | Microsoft SQL Server 2025 Express Edition | SQL-based vector operations |
 | `milvus` | Standalone Milvus with embedded etcd and local storage | Purpose-built vector search |
 
-Set via `vector_databases_vector_store` in `env/<name>/config.erag.yaml`:
+Set via `vector_databases_vector_store` in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 vector_databases_enabled: true
 vector_databases_namespace: vdb
-vector_databases_vector_store: redis-cluster   # redis-cluster | mssql | milvus
+vector_databases_vector_store: milvus   # milvus | redis-cluster | mssql
 ```
 
-Per-store Helm payloads live under the `vector_databases_stores` key (nested, because the chart consumes them shaped that way); everything else in `config.erag.yaml` is flat.
+Per-store Helm payloads live under the `vector_databases_stores` key (nested, because the chart consumes them shaped that way); everything else in `config.chatbot.yaml` is flat.
 
 Selecting `mssql` requires accepting the Microsoft SQL Server EULA during deployment. Role-based access control (RBAC) for vector databases is not supported when using `mssql`.
 
@@ -61,7 +61,7 @@ The three supported vector algorithms:
 - **`HNSW`** - approximate nearest neighbor with fast index builds, good general-purpose choice
 - **`SVS-VAMANA`** - Intel-optimized approximate search with better memory efficiency and query throughput, recommended for medium/large datasets
 
-**Critical:** The retriever and ingestion services **must** use the same `vector_algorithm` and matching parameters. These settings are automatically propagated to the retriever from `edp.ingestion.config` in `config.erag.yaml`. If they mismatch, each service will create a separate index in Redis and queries will return no results. After changing the algorithm, re-upload all files so data is re-indexed with the new algorithm.
+**Critical:** The retriever and ingestion services **must** use the same `vector_algorithm` and matching parameters. These settings are automatically propagated to the retriever from `edp.ingestion.config` in `config.chatbot.yaml`. If they mismatch, each service will create a separate index in Redis and queries will return no results. After changing the algorithm, re-upload all files so data is re-indexed with the new algorithm.
 
 ### Verifying the Redis Vector Index
 
@@ -97,7 +97,7 @@ docker build -t <registry>/erag/redis:8.2.2-svs .
 docker push <registry>/erag/redis:8.2.2-svs
 ```
 
-2. Configure the custom image and SVS-VAMANA with LeanVec4x8 compression in `env/<name>/config.erag.yaml`:
+2. Configure the custom image and SVS-VAMANA with LeanVec4x8 compression in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 vector_databases_stores:
@@ -117,7 +117,7 @@ For detailed trade-offs and parameter tuning see Redis documentation:
 
 Changing index settings can require additional RAM and storage for the vector database, since new indexes may be created before old ones are removed. This operation might be time-consuming for large datasets.
 
-Ensure the Redis instances have enough resources assigned, both from compute and storage. Set this in `env/<name>/config.erag.yaml`. The top-level keys are flat; only the per-store payload under `vector_databases_stores` is nested, because the chart consumes it shaped that way:
+Ensure the Redis instances have enough resources assigned, both from compute and storage. Set this in `env/<name>/config.chatbot.yaml`. The top-level keys are flat; only the per-store payload under `vector_databases_stores` is nested, because the chart consumes it shaped that way:
 
 ```yaml
 vector_databases_enabled: true
@@ -145,7 +145,7 @@ In case of `redis-cluster`, all above settings are applied for each cluster node
 
 Model servers (LLM, embedding, reranking) are deployed by **Intel® Inference Toolkit** via `model-manager`, not in the chatbot namespace. Their sizing is set in the model catalog (`env/<name>/models-rag.yaml` or `models.yaml`), not in pipeline resource files.
 
-**Automatic Configuration** (default): With `inference_auto_size: true`, the installer probes the topology of every node (physical cores, NUMA nodes, memory) and overrides the catalog `cpu`, `memory`, and `replicas` values with NUMA-aware ones. Manual configuration is only required when `inference_auto_size: false` is set in `env/<name>/config.erag.yaml`.
+**Automatic Configuration** (default): With `inference_auto_size: true`, the installer probes the topology of every node (physical cores, NUMA nodes, memory) and overrides the catalog `cpu`, `memory`, and `replicas` values with NUMA-aware ones. Manual configuration is only required when `inference_auto_size: false` is set in `env/<name>/config.chatbot.yaml`.
 
 **Manual Configuration:**
 
@@ -188,7 +188,7 @@ When running more than one vLLM instance and the system is accessed by 64+ concu
 
 Per-step CPU/memory/replica/HPA settings live in `deployment/pipelines/_shared/steps/<id>.yaml.j2` under a `resources:` block keyed `<name>-usvc`. These are aggregated by `deployment/scripts/compose_pipeline.py` when the pipeline is deployed.
 
-To override a step's resources for your environment, add an override in `env/<name>/config.erag.yaml`:
+To override a step's resources for your environment, add an override in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 # Example: override llm-usvc resources
@@ -224,7 +224,7 @@ Only parameters that don't require a microservice restart can be adjusted at run
 
 ## Horizontal Pod Autoscaling
 
-Enable HPA to allow the system to dynamically scale required resources in the cluster. HPA can be enabled in `env/<name>/config.erag.yaml`:
+Enable HPA to allow the system to dynamically scale required resources in the cluster. HPA can be enabled in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 hpa_enabled: true

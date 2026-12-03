@@ -58,7 +58,7 @@ redis-cluster:
   redis:
     image:
       repository: {{ redis.image.repository | default('redis') }}
-      tag: "{{ redis.image.tag | default('8.2.2') }}"
+      tag: "{{ redis.image.tag | default('8.2.11') }}"
       pullPolicy: {{ redis.image.pullPolicy | default('IfNotPresent') }}
     resources:
       requests:
