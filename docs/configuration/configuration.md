@@ -15,7 +15,7 @@ vi env/local/config.chatbot.yaml                     # (optional) customize
 ./toolkit_manager.sh install chatbot --env local     # deploys
 ```
 
-Defaults: ChatQnA base, all components enabled, three models (LLM, embedding, reranking), Redis cluster vector store.
+Defaults: ChatQnA base, all components enabled, three models (LLM, embedding, reranking), Milvus vector store.
 
 Edit when:
 
@@ -86,11 +86,11 @@ See [models.md](models.md).
 | Setting | Default | Options |
 |---------|---------|---------|
 | `vector_databases_namespace` | `vdb` | |
-| `vector_databases_vector_store` | `redis-cluster` | `redis-cluster` \| `mssql` \| `milvus` |
+| `vector_databases_vector_store` | `milvus` | `milvus` \| `redis-cluster` \| `mssql` |
 | `vector_databases_vector_datatype` | `FLOAT32` | |
 | `vector_databases_vector_dims` | `768` | Auto-detected; override if detection fails |
 
-Backends: **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy), **milvus**.
+Backends: **milvus** (default; standalone, purpose-built vector search), **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy).
 
 Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.chatbot.yaml`), mssql and milvus 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
 
@@ -237,7 +237,7 @@ inference_models:
 # edp_s3_compatible_access_key_id: ""
 # edp_s3_compatible_secret_access_key: ""
 # vector_databases_namespace: "vdb"
-# vector_databases_vector_store: "redis-cluster"
+# vector_databases_vector_store: "milvus"
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768
 # chattool_keycloak_oidc_endpoint: ""

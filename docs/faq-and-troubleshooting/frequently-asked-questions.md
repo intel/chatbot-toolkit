@@ -66,7 +66,7 @@ To protect edits you have already made to the configuration. Either use a fresh 
 
 ### Which vector databases are supported?
 
-`redis-cluster` (default), `mssql` and `milvus`, selected with `vector_databases_vector_store`. See [Configuration](../configuration/configuration.md).
+`milvus` (default), `redis-cluster` and `mssql`, selected with `vector_databases_vector_store`. See [Configuration](../configuration/configuration.md).
 
 ### How do I change the LLM, embedding, or reranking model?
 
