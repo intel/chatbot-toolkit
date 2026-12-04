@@ -89,10 +89,11 @@ See [models.md](models.md).
 | `vector_databases_vector_store` | `milvus` | `milvus` \| `redis-cluster` \| `mssql` |
 | `vector_databases_vector_datatype` | `FLOAT32` | |
 | `vector_databases_vector_dims` | `768` | Auto-detected; override if detection fails |
+| `vector_databases_milvus_storage_size` | `25Gi` | Milvus PVC size |
 
 Backends: **milvus** (default; standalone, purpose-built vector search), **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy).
 
-Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.chatbot.yaml`), mssql and milvus 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
+Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.chatbot.yaml`), milvus 25Gi (`vector_databases_milvus_storage_size`), mssql 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
 
 The installer generates the database password and hands the connection details to the services in the `vector-database-config` secret, in the pipeline and EDP namespaces.
 
@@ -240,6 +241,7 @@ inference_models:
 # vector_databases_vector_store: "milvus"
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768
+# vector_databases_milvus_storage_size: "25Gi"
 # chattool_keycloak_oidc_endpoint: ""
 # chattool_keycloak_oidc_alias: "enterprise-sso"
 # chattool_keycloak_oidc_client_id: ""
