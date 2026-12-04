@@ -11,7 +11,7 @@
 
 # --- Container images ---
 registry: "docker.io/intel"
-# tag: "3.0.0" # Omit to use the default tag matching the solution version (recommended). Must contain the solution version if set.
+# tag: "v3.1.0" # Omit to use the default tag matching the solution version (recommended). Must contain the solution version if set.
 
 # --- Pipeline (app_pipeline) ---
 pipeline_type: "chatqna"
