@@ -90,7 +90,13 @@ def parse_args():
     parser.add_argument("-b", type=str, default="uat.txt", help="Path to file with UAT")
     parser.add_argument("-x", type=int, default=0, help="Fix length of input query to X tokens (0 means no fixing)")
     parser.add_argument("-w", type=int, default=1, help="Warmup request per thread to skip")
-    parser.add_argument("-p", type=int, default=0, help=f"Load processes (0 means one per {USERS_PER_PROCESS} users)")
+    parser.add_argument("-p", type=int, default=0,
+                        help="Number of processes to split the -c users across. Each process runs its share of "
+                             "users as asyncio tasks, in parallel with the other processes, so users in different "
+                             "processes never wait for each other's Python work. Users are dealt round-robin (-c 10 -p 3: 0,3,6,9 / "
+                             f"1,4,7 / 2,5,8). 0 means one process per {USERS_PER_PROCESS} users, at most the "
+                             "CPU count; a value above -c is capped at -c. It does not change what a user does: "
+                             "each still sends one request at a time on a new connection")
     parser.add_argument("--ramp", type=str, default="2s", help="Spread worker starts over this time, on top of -u")
     return parser.parse_args()
 
