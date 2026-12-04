@@ -69,13 +69,13 @@
   kubernetes.core.k8s_info:
     api_version: apiextensions.k8s.io/v1
     kind: CustomResourceDefinition
-    name: gmconnectors.gmc.erag.intel.com
+    name: gmconnectors.gmc.chatbot-toolkit.intel.com
   register: _gmconnector_crd
 
 - name: "app_pipeline | Delete GMConnector resources to allow graceful workload teardown"
   kubernetes.core.k8s:
     state: absent
-    api_version: gmc.erag.intel.com/v1alpha3
+    api_version: gmc.chatbot-toolkit.intel.com/v1alpha3
     kind: GMConnector
     namespace: "{{ pipeline_namespace }}"
     delete_all: true
@@ -122,16 +122,10 @@
 
 # The GMConnector CRD ships in the chart's crds/ directory, which helm uninstall
 # never removes. Delete it explicitly so teardown leaves no stale API group behind.
-# Both groups are listed while the gmc.opea.io -> gmc.erag.intel.com rename is in flight.
-- name: "app_pipeline | Delete GMConnector CRDs"
+- name: "app_pipeline | Delete GMConnector CRD"
   kubernetes.core.k8s:
     api_version: apiextensions.k8s.io/v1
     kind: CustomResourceDefinition
-    name: "{{ item }}"
+    name: gmconnectors.gmc.chatbot-toolkit.intel.com
     state: absent
-  loop:
-    - gmconnectors.gmc.erag.intel.com
-    - gmconnectors.gmc.opea.io
-  loop_control:
-    label: "{{ item }}"
   failed_when: false

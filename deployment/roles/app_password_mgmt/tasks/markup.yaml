@@ -7,8 +7,8 @@
     namespace: "{{ undef() }}"
     secret_name: "{{ undef() }}"
     password_mappings: "{{ undef() }}"
-    managed_secret_label: "meta.erag/has-generated-passwords"
-    password_mappings_annotation: "meta.erag/password-mappings"
+    managed_secret_label: "chatbot-toolkit.intel.com/has-generated-passwords"
+    password_mappings_annotation: "chatbot-toolkit.intel.com/password-mappings"
 
   block:
     - name: "app_password_mgmt | Label secret with managed secret indicator"
@@ -47,7 +47,7 @@
             name: "{{ secret_name }}"
             namespace: "{{ namespace }}"
             annotations:
-              meta.erag/password-mappings: "{{ password_mappings_annotation_value | trim }}"
+              chatbot-toolkit.intel.com/password-mappings: "{{ password_mappings_annotation_value | trim }}"
         merge_type: merge
       register: annotate_secret_result
       until: annotate_secret_result is succeeded

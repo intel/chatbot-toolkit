@@ -52,7 +52,7 @@ import (
 // content a workload depends on. Its value only changes when that content
 // changes, so the pod template (and thus the pods) stay stable across
 // reconciles that make no real change.
-const restartHashAnnotation = "gmc.erag.intel.com/config-hash"
+const restartHashAnnotation = "gmc.chatbot-toolkit.intel.com/config-hash"
 
 const (
 	Embedding                = "Embedding"
@@ -740,11 +740,11 @@ func getServiceURL(service *corev1.Service) string {
 	return ""
 }
 
-// +kubebuilder:rbac:groups=gmc.erag.intel.com,resources=gmconnectors,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=gmc.erag.intel.com,resources=gmconnectors/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=gmc.erag.intel.com,resources=gmconnectors/finalizers,verbs=update
-// +kubebuilder:rbac:groups=gmc.erag.intel.com,resources=deployments,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=gmc.erag.intel.com,resources=deployments/status,verbs=get
+// +kubebuilder:rbac:groups=gmc.chatbot-toolkit.intel.com,resources=gmconnectors,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=gmc.chatbot-toolkit.intel.com,resources=gmconnectors/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=gmc.chatbot-toolkit.intel.com,resources=gmconnectors/finalizers,verbs=update
+// +kubebuilder:rbac:groups=gmc.chatbot-toolkit.intel.com,resources=deployments,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=gmc.chatbot-toolkit.intel.com,resources=deployments/status,verbs=get
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
 // the GMConnector object against the actual cluster state, and then
@@ -813,7 +813,7 @@ func (r *GMConnectorReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		// check if typemeta is empty
 		if reflect.DeepEqual(graph.TypeMeta, metav1.TypeMeta{}) {
 			graph.TypeMeta = metav1.TypeMeta{
-				APIVersion: "gmc.erag.intel.com/v1alpha3",
+				APIVersion: "gmc.chatbot-toolkit.intel.com/v1alpha3",
 				Kind:       "GMConnector",
 			}
 		}

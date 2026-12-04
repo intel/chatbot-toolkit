@@ -4,9 +4,9 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.15.0
-  name: gmconnectors.gmc.erag.intel.com
+  name: gmconnectors.gmc.chatbot-toolkit.intel.com
 spec:
-  group: gmc.erag.intel.com
+  group: gmc.chatbot-toolkit.intel.com
   names:
     kind: GMConnector
     listKind: GMConnectorList

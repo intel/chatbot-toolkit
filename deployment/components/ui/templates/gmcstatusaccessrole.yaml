@@ -4,7 +4,7 @@ metadata:
   name: gmc-status-reader
 rules:
 - apiGroups:
-  - gmc.erag.intel.com
+  - gmc.chatbot-toolkit.intel.com
   resources:
   - gmconnectors/status
   verbs:
