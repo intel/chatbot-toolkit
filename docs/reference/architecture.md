@@ -107,7 +107,7 @@ Images built from `src/comps/*/impl/microservice/Dockerfile`, published to `dock
 
 ## GMC Operator
 
-The GMC operator (`src/gmc/`) is a kubebuilder-based controller that composes microservices into a working pipeline. It defines the CRD `GMConnector` (API group `gmc.erag.intel.com`, version `v1alpha3`) with three router types:
+The GMC operator (`src/gmc/`) is a kubebuilder-based controller that composes microservices into a working pipeline. It defines the CRD `GMConnector` (API group `gmc.chatbot-toolkit.intel.com`, version `v1alpha3`) with three router types:
 
 | Router | Purpose | Example |
 |--------|---------|---------|

@@ -29,7 +29,7 @@
       {%- for r in _mesh_pods.results -%}
       {%- set _ = out.append({'name': r.item.name ~ '-metrics', 'namespace': r.item.namespace,
                               'selector': r.item.pods, 'ports': [r.item.port],
-                              'labels': {'erag-metrics-exception': 'true'},
+                              'labels': {'chatbot-toolkit.intel.com/metrics-exception': 'true'},
                               'key': r.item.namespace ~ '/' ~ r.item.name ~ '-metrics',
                               'deployed': r.resources | length > 0}) -%}
       {%- endfor -%}
@@ -73,7 +73,7 @@
   kubernetes.core.k8s_info:
     api_version: security.istio.io/v1
     kind: PeerAuthentication
-    label_selectors: [erag-metrics-exception=true]
+    label_selectors: [chatbot-toolkit.intel.com/metrics-exception=true]
   register: _mesh_existing
 
 - name: "app_post_install | mesh | Remove the exceptions this run did not create"

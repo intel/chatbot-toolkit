@@ -100,11 +100,7 @@ exclude_resources:
   - replicasets.apps
   - events
   - endpoints
-  # Both groups, while the gmc.opea.io to gmc.erag.intel.com rename is in flight —
-  # the same pair app_pipeline's teardown lists. A backup taken on one release and
-  # replayed on the other would otherwise carry a stale pipeline resource back.
-  - gmconnectors.gmc.erag.intel.com
-  - gmconnectors.gmc.opea.io
+  - gmconnectors.gmc.chatbot-toolkit.intel.com
   - validatingwebhookconfigurations.admissionregistration.k8s.io
   - mutatingwebhookconfigurations.admissionregistration.k8s.io
   - instrumentations.opentelemetry.io

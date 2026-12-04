@@ -121,7 +121,7 @@ func (r *GMConnector) SetupWebhookWithManager(mgr ctrl.Manager) error {
 		Complete()
 }
 
-// +kubebuilder:webhook:verbs=create;update,path=/validate-gmc-erag-intel-com-v1alpha3-gmconnector,mutating=false,failurePolicy=fail,groups=gmc.erag.intel.com,resources=gmconnectors,versions=v1alpha3,name=vgmcconnector.gmc.erag.intel.com,sideEffects=None,admissionReviewVersions=v1
+// +kubebuilder:webhook:verbs=create;update,path=/validate-gmc-chatbot-toolkit-intel-com-v1alpha3-gmconnector,mutating=false,failurePolicy=fail,groups=gmc.chatbot-toolkit.intel.com,resources=gmconnectors,versions=v1alpha3,name=vgmcconnector.gmc.chatbot-toolkit.intel.com,sideEffects=None,admissionReviewVersions=v1
 
 var _ webhook.Validator = &GMConnector{}
 
