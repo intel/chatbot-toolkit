@@ -129,9 +129,6 @@ async def call_chatqna(session, url, headers, body):
         return 0, "", first_chunk, time.perf_counter() - start, f"{type(e).__name__}: {e}"
 
 async def worker(wid, users, args, questions, bearer, results, stop, start_at):
-    if not bearer:
-        logging.error(f"[{wid}] no bearer, quitting")
-        return
     await asyncio.sleep(max(0.0, start_at - time.monotonic()))
     logging.info(f"[{wid}] worker started")
     headers = {"Content-Type": "application/json", "authorization": "Bearer " + bearer}
@@ -140,7 +137,8 @@ async def worker(wid, users, args, questions, bearer, results, stop, start_at):
     connector = aiohttp.TCPConnector(force_close=True, ssl=False, limit=0)
     failures = 0
     index = wid
-    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+    # trust_env: honour HTTP(S)_PROXY / no_proxy like requests does.
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout, trust_env=True) as session:
         while not stop.is_set():
             q = index % len(questions)
             index += users
@@ -213,7 +211,16 @@ def main():
     questions = list(QueryPool(args.f, args.x, tokenizer).questions)
     question_lens = [len(tokenizer.encode(q, add_special_tokens=False)) for q in questions]
     num_workers = args.c
-    bearers = read_bearers(args.b, num_workers)
+    try:
+        bearers = read_bearers(args.b, num_workers)
+    except OSError as e:
+        logging.error(f"cannot read the bearer file {args.b}: {e}")
+        sys.exit(1)
+    missing = [w for w, bearer in enumerate(bearers) if not bearer]
+    if missing:
+        logging.error(f"{args.b} has a bearer for {num_workers - len(missing)} of {num_workers} workers "
+                      f"(one per line, missing from line {missing[0] + 1}); generate at least -c tokens")
+        sys.exit(1)
     duration = duration_to_seconds(args.d)
     output_file = f"./bench_{time.strftime('%m%d-%H%M')}_c-{num_workers}_d-{args.u}.result.csv"
 
