@@ -125,6 +125,12 @@ spec:
           emptyDir: {}
         {{- end }}
   {{- if index .Values "milvus" "persistence" "enabled" }}
+  {{- /* volumeClaimTemplates can't change in place: an existing StatefulSet keeps its size. */}}
+  {{- $size := .Values.milvus.persistence.size | default "20Gi" }}
+  {{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace "milvus" }}
+  {{- range ($sts.spec).volumeClaimTemplates }}
+  {{- if eq .metadata.name "milvusdata" }}{{ $size = .spec.resources.requests.storage }}{{ end }}
+  {{- end }}
   volumeClaimTemplates:
     - metadata:
         name: milvusdata
@@ -135,6 +141,6 @@ spec:
         {{- end }}
         resources:
           requests:
-            storage: {{ .Values.milvus.persistence.size | default "10Gi" }}
+            storage: {{ $size }}
   {{- end }}
 {{- end }}
