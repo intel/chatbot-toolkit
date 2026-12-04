@@ -12,9 +12,9 @@
 #   .venv/bin/ansible-playbook -i env/<env>/inventory/hosts.yaml \
 #     -e env_dir=$(pwd)/env/<env> \
 #     -e @env/<env>/global_config.yaml \
-#     -e @env/<env>/config.erag.yaml \
+#     -e @env/<env>/config.chatbot.yaml \
 #     -e kubernetes_kubeconfig=$(pwd)/env/<env>/kubeconfig.yaml \
-#     ext/enterprise.ai-erag/deployment/backup.yaml \
+#     ext/chatbot-toolkit/deployment/backup.yaml \
 #     -e backup_action=backup
 #
 # Restore is the same with `-e backup_action=restore`. It asks before deleting
@@ -22,7 +22,7 @@
 # backup with `-e velero_restore_from=<name>`.
 #
 # Requires the core repo's velero component installed and a StorageClass that can
-# snapshot. See docs/operate/backup.md.
+# snapshot. See docs/deployment/backup-and-restore.md.
 # =============================================================================
 
 - name: "Backup / Restore"

@@ -27,7 +27,7 @@ LLM_INFERENCE_NAMESPACE = "llm-inference"
 # labels its objects with (roles/backup/defaults/main.yaml) and what
 # deployment/backup_profile.yaml declares.
 VELERO_NAMESPACE = "velero"
-BACKUP_PROFILE_NAME = "erag"
+BACKUP_PROFILE_NAME = "chatbot"
 BACKUP_PROFILE_LABEL = "ai-solutions.io/backup-profile"
 BACKUP_VERSION_LABEL = "meta.erag/solution-version"
 # Namespaces holding the data the lifecycle tests create. The profile captures

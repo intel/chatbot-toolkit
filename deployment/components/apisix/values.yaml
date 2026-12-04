@@ -2,11 +2,12 @@
 
 # APISIX Helm chart configs
 apisix:
-  # The chart 2.14.1 default, pinned: values-openshift.yaml's seed-conf init
-  # container copies conf/ from the same image, keep its tag in step.
+  # Pinned: values-openshift.yaml's seed-conf init container copies conf/ from
+  # the same image, keep its tag in step. Stay below 3.20: its authz-keycloak
+  # requires every listed permission, while our routes list alternatives.
   image:
     repository: apache/apisix
-    tag: 3.16.0-ubuntu
+    tag: 3.19.0-ubuntu
   serviceAccount:
     create: true
   podSecurityContext:
@@ -47,7 +48,7 @@ apisix:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-    # Controller 2.1.0 (via apisix chart 2.14.1) is required: 2.0.1 wrongly gated
+    # Controller >= 2.1.0 (2.2.0 via apisix chart 2.19.0) is required: 2.0.1 wrongly gated
     # startup readiness on status-only ApisixUpstream/ApisixPluginConfig that never
     # mark done, so the provider blocked on a hardcoded 5m WaitReady timeout before
     # its first sync
@@ -118,7 +119,7 @@ etcd:
   enabled: true
   image:
     repository: quay.io/coreos/etcd
-    tag: v3.5.15
+    tag: v3.5.36
     pullPolicy: IfNotPresent
   persistence:
     enabled: true

@@ -1,8 +1,7 @@
 # Copyright (C) 2024-2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-# Using Debian Bookworm (12) - smallest stable Debian with modern glibc 2.36
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 ARG HTTP_PROXY
 ARG HTTPS_PROXY

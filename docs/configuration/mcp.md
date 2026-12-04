@@ -231,7 +231,7 @@ Status values: `uploaded`, `processing`, `ingested`, `error`, `deleting`, `cance
 
 ## Configuration reference
 
-Set in `env/<name>/config.erag.yaml` (flat keys, shallow-merged via `-e @file`):
+Set in `env/<name>/config.chatbot.yaml` (flat keys, shallow-merged via `-e @file`):
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -267,7 +267,7 @@ For the full service-level environment variable list, see [`src/mcp_gateway/READ
 The MCP gateway is often the only consumer a deployment needs, in which case the LLM half of ChatQnA is dead weight. The optional `retrieve-rerank` ChatQnA variant removes it:
 
 ```yaml
-# env/<name>/config.erag.yaml
+# env/<name>/config.chatbot.yaml
 pipeline_type: "chatqna"
 pipeline_variant: "retrieve-rerank"
 mcp_enabled: true
@@ -281,7 +281,7 @@ Known limitations of this variant in the current release:
 
 - **AudioQnA chat routes ignore maintenance mode.** Only the ChatQnA app checks `MAINTENANCE_MODE` on its chat routes, so an `audioqna` flavour with `pipeline_variant: retrieve-rerank` still presents a chat view that cannot answer.
 - **`/api/v1/chatqna` stays published.** The pipeline router and the UI nginx config expose it regardless of variant. Callers that hit it directly get a response with no generated text rather than a clear error.
-- **The LLM model may still be deployed.** `inference_models` in `config.erag.yaml` is independent of the composed flow, so a `role: llm` entry is still served even though no pipeline step consumes it. Remove it from `inference_models` to reclaim the resources.
+- **The LLM model may still be deployed.** `inference_models` in `config.chatbot.yaml` is independent of the composed flow, so a `role: llm` entry is still served even though no pipeline step consumes it. Remove it from `inference_models` to reclaim the resources.
 
 ## Creating a production agent client in Keycloak
 
@@ -316,4 +316,4 @@ The Keycloak admin console is at `https://keycloak.<base_domain_name>` in `subdo
 | Topic | Link |
 |-------|------|
 | MCP gateway source code and service-level env vars | [`src/mcp_gateway/README.md`](../../src/mcp_gateway/README.md) |
-| Pipeline variants | [`../deploy/pipelines.md`](../deploy/pipelines.md) |
+| Pipeline variants | [`../deployment/pipelines.md`](../deployment/pipelines.md) |

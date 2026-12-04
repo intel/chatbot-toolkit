@@ -3,8 +3,8 @@ scenarios:
   uninstall-by-layer:
     skip_auth_setup: true
     lifecycle:
-      erag:
-        - test_uninstall.py::test_uninstall_erag
+      chatbot:
+        - test_uninstall.py::test_uninstall_chatbot
       inference:
         - test_uninstall.py::test_uninstall_inference
       platform:
