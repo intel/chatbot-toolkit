@@ -1,6 +1,7 @@
 # Copyright (C) 2025-2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import base64
 import os
 import pytest
 from unittest.mock import patch, MagicMock
@@ -8,7 +9,7 @@ from minio.error import S3Error
 from app.main import app, caller_roles
 from fastapi.testclient import TestClient
 from urllib3.response import HTTPResponse as BaseHTTPResponse
-from app.main import add_new_file, delete_existing_file
+from app.main import add_new_file, delete_existing_file, _seaweedfs_etag
 from app.utils import filtered_list_bucket
 
 client = TestClient(app)
@@ -1031,3 +1032,58 @@ def test_api_link_task_cancel_exception():
             response = client.delete(f'/api/link/{link_uuid}/task')
             assert response.status_code == 400
             assert response.json()['detail'].startswith('Error canceling task')
+
+
+def _b64(value: str) -> str:
+    return base64.b64encode(value.encode('ascii')).decode('ascii')
+
+
+def test_seaweedfs_etag_decodes_header_to_hex():
+    etag = "d41d8cd98f00b204e9800998ecf8427e"
+    entry = {'extended': {'Seaweed-X-Amz-ETag': _b64(etag)}}
+    assert _seaweedfs_etag(entry) == etag
+
+
+def test_seaweedfs_etag_preserves_multipart_suffix():
+    etag = "d41d8cd98f00b204e9800998ecf8427e-3"
+    entry = {'extended': {'Seaweed-X-Amz-ETag': _b64(etag)}}
+    assert _seaweedfs_etag(entry) == etag
+
+
+def test_seaweedfs_etag_strips_quotes():
+    etag = "d41d8cd98f00b204e9800998ecf8427e"
+    entry = {'extended': {'Seaweed-X-Amz-ETag': _b64(f'"{etag}"')}}
+    assert _seaweedfs_etag(entry) == etag
+
+
+def test_seaweedfs_etag_invalid_base64_falls_back_to_md5_hex(caplog):
+    raw_md5 = bytes.fromhex("d41d8cd98f00b204e9800998ecf8427e")
+    entry = {
+        'extended': {'Seaweed-X-Amz-ETag': '***not-base64***'},
+        'attributes': {'md5': base64.b64encode(raw_md5).decode('ascii')},
+    }
+    with caplog.at_level("WARNING"):
+        assert _seaweedfs_etag(entry) == "d41d8cd98f00b204e9800998ecf8427e"
+    assert "Cannot decode Seaweed-X-Amz-ETag" in caplog.text
+
+
+def test_seaweedfs_etag_missing_extended_uses_md5_hex():
+    raw_md5 = bytes.fromhex("d41d8cd98f00b204e9800998ecf8427e")
+    entry = {'attributes': {'md5': base64.b64encode(raw_md5).decode('ascii')}}
+    assert _seaweedfs_etag(entry) == "d41d8cd98f00b204e9800998ecf8427e"
+
+
+def test_seaweedfs_etag_null_extended_does_not_raise():
+    entry = {'extended': None, 'attributes': None}
+    assert _seaweedfs_etag(entry) == ''
+
+
+def test_seaweedfs_etag_invalid_md5_returns_empty(caplog):
+    entry = {'attributes': {'md5': '***not-base64***'}}
+    with caplog.at_level("WARNING"):
+        assert _seaweedfs_etag(entry) == ''
+    assert "Cannot decode SeaweedFS md5" in caplog.text
+
+
+def test_seaweedfs_etag_empty_entry_returns_empty():
+    assert _seaweedfs_etag({}) == ''
