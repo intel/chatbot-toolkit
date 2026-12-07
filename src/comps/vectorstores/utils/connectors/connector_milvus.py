@@ -81,10 +81,14 @@ class ConnectorMilvus(VectorStoreConnector):
         vector_schema = self._vector_schema_from_env()
         self.dims = vector_schema["dims"]
         self.collection_name = self._collection_name_from_env(self.dims)
-        self.index_type = vector_schema["algorithm"]
+        self.algorithm = vector_schema["algorithm"]
+        self.index_type = vector_schema.get("index_type", self.algorithm)
         self.metric_type = vector_schema["distance_metric"]
         self.hnsw_params = vector_schema.get("hnsw_params", {})
         self.hnsw_ef = vector_schema.get("hnsw_ef")
+        self.svs_params = vector_schema.get("svs_params", {})
+        self.svs_search_window = vector_schema.get("svs_search_window")
+        self.svs_search_buffer_capacity = vector_schema.get("svs_search_buffer_capacity")
 
         try:
             self._ensure_database()
@@ -112,7 +116,7 @@ class ConnectorMilvus(VectorStoreConnector):
             "datatype": _SUPPORTED_DATATYPE,
             "distance_metric": str(sanitize_env(os.getenv("VECTOR_DISTANCE_METRIC", "COSINE"))).upper(),
         }
-        if vector_schema["algorithm"] not in {"FLAT", "HNSW", "IVF_FLAT", "AUTOINDEX"}:
+        if vector_schema["algorithm"] not in {"FLAT", "HNSW", "IVF_FLAT", "AUTOINDEX", "SVS-VAMANA"}:
             logger.warning(
                 f"VECTOR_ALGORITHM={vector_schema['algorithm']} may not be supported by Milvus"
             )
@@ -151,6 +155,24 @@ class ConnectorMilvus(VectorStoreConnector):
                 vector_schema["hnsw_params"] = hnsw_params
             if os.getenv("VECTOR_HNSW_EPSILON") is not None:
                 logger.warning("VECTOR_HNSW_EPSILON is not supported by the Milvus connector and is ignored.")
+
+        elif vector_schema["algorithm"] == "SVS-VAMANA":
+            degree = int(sanitize_env(str(os.getenv("VECTOR_SVS_GRAPH_MAX_DEGREE", 64))))
+            construction_window = int(sanitize_env(str(os.getenv("VECTOR_SVS_CONSTRUCTION_WINDOW_SIZE", 200))))
+            search_window = int(sanitize_env(str(os.getenv("VECTOR_SVS_SEARCH_WINDOW_SIZE", 100))))
+            search_buffer_capacity = int(sanitize_env(str(os.getenv("VECTOR_SVS_SEARCH_BUFFER_CAPACITY", 110))))
+            compression = str(sanitize_env(os.getenv("VECTOR_SVS_COMPRESSION", "LeanVec4x8")))
+            if degree < 1 or construction_window < degree or search_window < 1:
+                raise ValueError("SVS degree and search window must be positive, and construction window must be at least the degree")
+            if search_buffer_capacity < search_window:
+                raise ValueError("VECTOR_SVS_SEARCH_BUFFER_CAPACITY must be at least VECTOR_SVS_SEARCH_WINDOW_SIZE")
+            vector_schema["index_type"] = "FAISS"
+            vector_schema["svs_params"] = {
+                "faiss_index_name": f"SVSVamana{degree},{compression}",
+                "construction_window_size": construction_window,
+            }
+            vector_schema["svs_search_window"] = search_window
+            vector_schema["svs_search_buffer_capacity"] = search_buffer_capacity
 
         return vector_schema
 
@@ -240,6 +262,8 @@ class ConnectorMilvus(VectorStoreConnector):
         }]
         if self.hnsw_params:
             index_params[0]["params"] = self.hnsw_params
+        elif self.svs_params:
+            index_params[0]["params"] = self.svs_params
 
         self._post(
             "/collections/create",
@@ -328,6 +352,13 @@ class ConnectorMilvus(VectorStoreConnector):
             search_params = {"metricType": self.metric_type}
             if self.hnsw_ef is not None:
                 search_params["params"] = {"ef": max(self.hnsw_ef, k)}
+            elif self.svs_search_window is not None:
+                if k > self.svs_search_buffer_capacity:
+                    raise ValueError("k must not exceed VECTOR_SVS_SEARCH_BUFFER_CAPACITY")
+                search_params["params"] = {
+                    "search_window_size": self.svs_search_window,
+                    "search_buffer_capacity": self.svs_search_buffer_capacity,
+                }
             hits = await self._apost("/entities/search", self._scoped(
                 data=[embedding],
                 annsField="embedding",
