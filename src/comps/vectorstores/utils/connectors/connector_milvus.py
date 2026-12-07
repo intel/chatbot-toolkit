@@ -349,7 +349,10 @@ class ConnectorMilvus(VectorStoreConnector):
                                           distance_threshold: float = None, filter_expression=None,
                                           parse_result: bool = True) -> SearchedDoc:
         try:
-            search_params = {"metricType": self.metric_type}
+            search_params = {}
+            # FAISS-backed SVS indexes reject metricType in search parameters.
+            if self.index_type != "FAISS":
+                search_params["metricType"] = self.metric_type
             if self.hnsw_ef is not None:
                 search_params["params"] = {"ef": max(self.hnsw_ef, k)}
             elif self.svs_search_window is not None:

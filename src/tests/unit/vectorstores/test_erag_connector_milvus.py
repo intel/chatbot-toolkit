@@ -298,7 +298,7 @@ def test_svs_index_and_search_params(milvus_env, monkeypatch, settings, expected
     assert index["indexType"] == "FAISS"
     assert index["params"] == expected_index
     assert fake.bodies("/entities/search")[0]["searchParams"] == {
-        "metricType": "COSINE", "params": expected_search,
+        "params": expected_search,
     }
 
 

@@ -152,6 +152,8 @@ images:
       VECTOR_STORE: {{ vector_databases_vector_store }}
       VECTOR_DATATYPE: {{ vector_databases_vector_datatype }}
       VECTOR_DIMS: {{ vector_databases_vector_dims }}
+      VECTOR_ALGORITHM: "SVS-VAMANA"
+      VECTOR_SVS_COMPRESSION: "LeanVec4x8"
 {% endif %}
   llm-usvc:
     image: "chatbot-toolkit-llm"

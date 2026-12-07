@@ -153,30 +153,45 @@ Milvus supports SVS-VAMANA through its `FAISS` index interface. The connector de
 
 1. Configure the Milvus backend and ingestion in `env/<name>/config.chatbot.yaml` (for example, `env/local/config.chatbot.yaml`):
 
-```yaml
-vector_databases_enabled: true
-vector_databases_vector_store: milvus
-edp_ingestion_config:
-  vector_algorithm: "SVS-VAMANA"
-  vector_svs_compression: "LeanVec4x8"
-```
+    ```yaml
+    vector_databases_enabled: true
+    vector_databases_vector_store: milvus
+    edp_ingestion_config:
+      vector_algorithm: "SVS-VAMANA"
+      vector_svs_compression: "LeanVec4x8"
+    ```
 
-The ingestion Helm defaults are in `deployment/components/edp/values.yaml` under `ingestion.config`; values in `edp_ingestion_config` override them for the environment.
+    The ingestion Helm defaults are in `deployment/components/edp/values.yaml` under `ingestion.config`; values in `edp_ingestion_config` override them for the environment.
 
 2. Configure the retriever separately. In `deployment/roles/app_pipeline/templates/values.yaml.j2`, add the same settings under the existing `images.retriever-usvc.envs`:
 
-```yaml
-      VECTOR_ALGORITHM: "SVS-VAMANA"
-      VECTOR_SVS_COMPRESSION: "LeanVec4x8"
-```
+    ```yaml
+    VECTOR_ALGORITHM: "SVS-VAMANA"
+    VECTOR_SVS_COMPRESSION: "LeanVec4x8"
+    ```
 
-Ingestion settings are not automatically propagated to the retriever. Set any overridden `VECTOR_SVS_*` parameters on both services so they use matching settings.
+    For reference, the retriever-usvc section should look as follows (the two lines to be added are highlighted with comments):
+
+    ```jinja
+    retriever-usvc:
+      envs:
+          EMBEDDING_MODEL_NAME: *embedding_model_name
+          METADATA_LANGUAGE: "{{ resolved_language }}"
+    {% if vector_databases_enabled %}
+          VECTOR_STORE: {{ vector_databases_vector_store }}
+          VECTOR_DATATYPE: {{ vector_databases_vector_datatype }}
+          VECTOR_DIMS: {{ vector_databases_vector_dims }}
+          VECTOR_ALGORITHM: "SVS-VAMANA" # Add this line
+          VECTOR_SVS_COMPRESSION: "LeanVec4x8" # Add this line
+    {% endif %}
+    ```
+    Ingestion settings are not automatically propagated to the retriever. Set any overridden `VECTOR_SVS_*` parameters on both services so they use matching settings.
 
 3. Redeploy from the Toolkit Manager repository root:
 
-```bash
-./toolkit_manager.sh install chatbot --env <name>
-```
+    ```bash
+    ./toolkit_manager.sh install chatbot --env <name>
+    ```
 
 The connector reuses existing collections and does not change their indexes when these settings change. To switch an existing deployment, use a new collection or rebuild its index using Milvus tooling, then re-ingest documents as needed. Back up existing data before changing or removing an index.
 
