@@ -106,13 +106,20 @@ def read_bearers(path, users):
 def backoff_s(consecutive_failures):
     return min(BACKOFF_BASE_S * 2 ** (consecutive_failures - 1), BACKOFF_MAX_S) * (0.5 + random.random())
 
-async def call_chatqna(session, url, headers, body):
+def chunk_content(payload):
+    """Text of one streamed chunk; None for chunks without a delta (e.g. a usage-only chunk)."""
+    choices = payload.get("choices") or []
+    if not choices:
+        return None
+    return (choices[0].get("delta") or {}).get("content")
+
+async def call_chatqna(session, url, headers, body, proxy):
     """One request on its own connection: (code, answer, first_chunk, overall, err)."""
     chunks = []
     first_chunk = 0.0
     start = time.perf_counter()
     try:
-        async with session.post(url, headers=headers, data=body) as response:
+        async with session.post(url, headers=headers, data=body, proxy=proxy) as response:
             if response.status != 200:
                 await response.read()
                 return response.status, "", 0.0, time.perf_counter() - start, None
@@ -121,14 +128,18 @@ async def call_chatqna(session, url, headers, body):
                 if line == b"data: [DONE]":
                     break
                 if line.startswith(b"data: "):
-                    chunks.append(json.loads(line[6:])["choices"][0]["delta"]["content"])
+                    content = chunk_content(json.loads(line[6:]))
+                    if content is None:
+                        continue
+                    chunks.append(content)
                     if not first_chunk:
                         first_chunk = time.perf_counter() - start
             return 200, "".join(chunks), first_chunk, time.perf_counter() - start, None
-    except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError, KeyError) as e:
+    # Like the threaded client: any failure is a counted error, never a dead worker.
+    except Exception as e:
         return 0, "", first_chunk, time.perf_counter() - start, f"{type(e).__name__}: {e}"
 
-async def worker(wid, users, args, questions, bearer, results, stop, start_at):
+async def worker(wid, users, args, questions, bearer, results, stop, start_at, end_at, proxy):
     await asyncio.sleep(max(0.0, start_at - time.monotonic()))
     logging.info(f"[{wid}] worker started")
     headers = {"Content-Type": "application/json", "authorization": "Bearer " + bearer}
@@ -137,13 +148,12 @@ async def worker(wid, users, args, questions, bearer, results, stop, start_at):
     connector = aiohttp.TCPConnector(force_close=True, ssl=False, limit=0)
     failures = 0
     index = wid
-    # trust_env: honour HTTP(S)_PROXY / no_proxy like requests does.
-    async with aiohttp.ClientSession(connector=connector, timeout=timeout, trust_env=True) as session:
-        while not stop.is_set():
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+        while not stop.is_set() and time.monotonic() < end_at:
             q = index % len(questions)
             index += users
             body = json.dumps({"text": questions[q]})
-            code, answer, first_chunk, overall, err = await call_chatqna(session, args.s, headers, body)
+            code, answer, first_chunk, overall, err = await call_chatqna(session, args.s, headers, body, proxy)
             results.put((wid, q, code, answer, first_chunk, overall, err))
             if code == 429:
                 logging.error(f"[{wid}] hitting ratelimiter, sleeping for {RATE_LIMIT_SLEEP_S} seconds")
@@ -154,18 +164,32 @@ async def worker(wid, users, args, questions, bearer, results, stop, start_at):
             else:
                 failures = 0
 
-def run_workers(wids, users, args, questions, bearers, results, stop, start_at):
+async def exit_with_parent(parent_pid):
+    # A SIGKILLed parent can't stop us, so stop sending load once it is gone.
+    while os.getppid() == parent_pid:
+        await asyncio.sleep(1)
+    os._exit(1)
+
+def run_workers(wids, users, args, questions, bearers, results, stop, start_at, end_at, proxy, parent_pid):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     ramp = duration_to_seconds(args.ramp)
     delay = duration_to_seconds(args.u)
 
     async def run():
+        watchdog = asyncio.ensure_future(exit_with_parent(parent_pid))
         await asyncio.gather(*(
-            worker(w, users, args, questions, bearers[w], results, stop, start_at + w * delay + ramp * w / users)
+            worker(w, users, args, questions, bearers[w], results, stop,
+                   start_at + w * delay + ramp * w / users, end_at, proxy)
             for w in wids
         ))
+        watchdog.cancel()
 
     asyncio.run(run())
+
+def proxy_for(url):
+    """The proxy requests would use for url, honouring no_proxy CIDR entries; None to go direct."""
+    import requests.utils
+    return requests.utils.select_proxy(url, requests.utils.get_environ_proxies(url))
 
 class Collector:
     """Counts tokens and writes rows in the main process, off the request path."""
@@ -207,6 +231,7 @@ def main():
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
     interrupted = threading.Event()
     signal.signal(signal.SIGINT, lambda s, f: interrupted.set())
+    signal.signal(signal.SIGTERM, lambda s, f: interrupted.set())
 
     questions = list(QueryPool(args.f, args.x, tokenizer).questions)
     question_lens = [len(tokenizer.encode(q, add_special_tokens=False)) for q in questions]
@@ -229,12 +254,15 @@ def main():
     stop = ctx.Event()
     processes = min(args.p, num_workers) if args.p > 0 else max(1, min(math.ceil(num_workers / USERS_PER_PROCESS), os.cpu_count() or 1))
     start_at = time.monotonic() + SPAWN_HEADROOM_S
+    end_at = start_at + duration
+    proxy = proxy_for(args.s)
     procs = [
         ctx.Process(target=run_workers, args=(list(range(p, num_workers, processes)), num_workers, args,
-                                              questions, bearers, results, stop, start_at), daemon=True)
+                                              questions, bearers, results, stop, start_at, end_at, proxy,
+                                              os.getpid()), daemon=True)
         for p in range(processes)
     ]
-    logging.info(f"{num_workers} workers in {processes} processes")
+    logging.info(f"{num_workers} workers in {processes} processes, proxy: {proxy or 'none'}")
 
     error = 0
     try:
@@ -242,8 +270,7 @@ def main():
             proc.start()
         with open(output_file, "w", newline="") as csvfile:
             collector = Collector(csv.writer(csvfile), tokenizer, question_lens, args.w)
-            deadline = start_at + duration
-            while time.monotonic() < deadline and not interrupted.is_set():
+            while time.monotonic() < end_at and not interrupted.is_set():
                 try:
                     collector.add(*results.get(timeout=0.5))
                     csvfile.flush()
@@ -251,6 +278,12 @@ def main():
                     pass
                 if collector.failures > args.e:
                     print(f"allowed failures {collector.failures} exceeded, quitting")
+                    error = 1
+                    break
+                dead = [p for p, proc in enumerate(procs) if proc.exitcode is not None]
+                if dead:
+                    logging.error(f"load process(es) {dead} exited early (exit codes "
+                                  f"{[procs[p].exitcode for p in dead]}), quitting")
                     error = 1
                     break
             stop.set()
