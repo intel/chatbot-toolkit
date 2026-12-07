@@ -287,17 +287,18 @@ def main():
                     error = 1
                     break
             stop.set()
-            drain_until = time.monotonic() + DRAIN_TIMEOUT_S
-            while any(proc.is_alive() for proc in procs) and time.monotonic() < drain_until:
-                try:
-                    collector.add(*results.get(timeout=0.5))
-                except queue.Empty:
-                    pass
             while True:
                 try:
                     collector.add(*results.get_nowait())
                 except queue.Empty:
                     break
+            # Like the threaded client, requests still in flight at the deadline are awaited but not recorded.
+            drain_until = time.monotonic() + DRAIN_TIMEOUT_S
+            while any(proc.is_alive() for proc in procs) and time.monotonic() < drain_until:
+                try:
+                    results.get(timeout=0.5)
+                except queue.Empty:
+                    pass
     finally:
         stop.set()
         for proc in procs:
