@@ -141,6 +141,61 @@ vector_databases_stores:
 
 In case of `redis-cluster`, all above settings are applied for each cluster node.
 
+## Milvus Vector Database Performance
+
+### SVS-VAMANA with LeanVec4x8 Compression
+
+Milvus v3.0.7 enables Intel Scalable Vector Search (SVS) by default in Linux x86-64 builds. See the [Milvus 3.0.7 release notes](https://milvus.io/docs/release_notes.md#v307).
+
+Milvus supports SVS-VAMANA through its `FAISS` index interface. The connector defaults to the `SVSVamana64,LeanVec4x8` factory string. The ingestion and retriever images must contain the Milvus connector with SVS support.
+
+### Enable SVS-VAMANA
+
+1. Configure the Milvus backend and ingestion in `env/<name>/config.chatbot.yaml` (for example, `env/local/config.chatbot.yaml`):
+
+```yaml
+vector_databases_enabled: true
+vector_databases_vector_store: milvus
+edp_ingestion_config:
+  vector_algorithm: "SVS-VAMANA"
+  vector_svs_compression: "LeanVec4x8"
+```
+
+The ingestion Helm defaults are in `deployment/components/edp/values.yaml` under `ingestion.config`; values in `edp_ingestion_config` override them for the environment.
+
+2. Configure the retriever separately. In `deployment/roles/app_pipeline/templates/values.yaml.j2`, add the same settings under the existing `images.retriever-usvc.envs`:
+
+```yaml
+      VECTOR_ALGORITHM: "SVS-VAMANA"
+      VECTOR_SVS_COMPRESSION: "LeanVec4x8"
+```
+
+Ingestion settings are not automatically propagated to the retriever. Set any overridden `VECTOR_SVS_*` parameters on both services so they use matching settings.
+
+3. Redeploy from the Toolkit Manager repository root:
+
+```bash
+./toolkit_manager.sh install chatbot --env <name>
+```
+
+The connector reuses existing collections and does not change their indexes when these settings change. To switch an existing deployment, use a new collection or rebuild its index using Milvus tooling, then re-ingest documents as needed. Back up existing data before changing or removing an index.
+
+### SVS Parameters
+
+Set these environment variables on both services when overriding the defaults:
+
+| Environment variable | Default | Purpose |
+|----------------------|---------|---------|
+| `VECTOR_SVS_GRAPH_MAX_DEGREE` | `64` | Maximum graph degree in the FAISS factory string |
+| `VECTOR_SVS_CONSTRUCTION_WINDOW_SIZE` | `200` | Build-time search window; must be at least the graph degree |
+| `VECTOR_SVS_COMPRESSION` | `LeanVec4x8` | Milvus SVS storage or compression option |
+| `VECTOR_SVS_SEARCH_WINDOW_SIZE` | `100` | Search window; increasing it can improve recall at the cost of latency |
+| `VECTOR_SVS_SEARCH_BUFFER_CAPACITY` | `110` | Search buffer capacity; must be at least the search window and requested `k` |
+
+For ingestion, set these as lowercase keys under `edp_ingestion_config` (for example, `vector_svs_search_window_size`); for the retriever, use the uppercase environment variable names above.
+
+See the [Milvus SVS-VAMANA guide](https://milvus.io/docs/search_with_svs_vamana.md) for parameter details and [SVS in Milvus: Reshaping the Recall-Memory-Speed Trade-off](https://milvus.io/blog/blog-svs-in-milvus-reshaping-the-recallmemoryspeed-trade-off.md) for performance comparisons.
+
 ## Model Server Scaling
 
 Model servers (LLM, embedding, reranking) are deployed by **Intel® Inference Toolkit** via `model-manager`, not in the chatbot namespace. Their sizing is set in the model catalog (`env/<name>/models-rag.yaml` or `models.yaml`), not in pipeline resource files.
