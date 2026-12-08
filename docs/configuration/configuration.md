@@ -97,6 +97,21 @@ Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis
 
 The installer generates the database password and hands the connection details to the services in the `vector-database-config` secret, in the pipeline and EDP namespaces.
 
+### Changing the vector store of an installed deployment
+
+Every install, reinstall and upgrade stops before changing anything when `vector_databases_vector_store` names another store than the one deployed: the new store would start empty, and the documents would stay on volumes nothing reads. `--force` does not bypass this. The message names both stores. To keep your documents, set `vector_databases_vector_store` to the deployed store; an install from before the default became `milvus` that never set the key needs `vector_databases_vector_store: "redis-cluster"`.
+
+To switch stores, accepting that the deployment starts again without its data:
+
+1. Back up: `./run_backup.sh backup chatbot --env <name>`.
+2. Remove the chatbot: `./toolkit_manager.sh teardown chatbot --env <name>`. This deletes its data with it: ingested documents and files, embeddings, conversations, and the accounts and roles in the identity realm.
+3. Set `vector_databases_vector_store` to the new store and run `./toolkit_manager.sh install chatbot --env <name>`.
+4. Create the accounts again and ingest the documents from the admin panel's data ingestion page. Until then the chatbot answers without them.
+
+Removing only the vector store (`teardown app_vector_databases --only`) is not a way round this: it also deletes the pipeline and EDP namespaces, which the vector store's install creates.
+
+To go back to the old store, tear the chatbot down again, set the old store, install, and restore the backup from step 1 (see [Backup and Restore](../deployment/backup-and-restore.md)).
+
 > [!NOTE]
 > For production, use your own managed vector database, so it follows your organization's security, backup, disaster recovery and access policies.
 

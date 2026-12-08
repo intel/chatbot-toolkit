@@ -45,6 +45,7 @@ data_consistency_job_run_as_user: 1000
 # --- Vector stores this role knows how to count. Anything else is recorded as
 #     skipped, naming the store that was configured. ---
 data_consistency_redis_stores: ["redis", "redis-cluster"]
+data_consistency_milvus_stores: ["milvus"]
 
 # --- Vector store query target. The chart names the StatefulSet after the
 #     namespace rather than after the release, and its container after the store.
@@ -54,6 +55,10 @@ data_consistency_vdb_statefulset: "{{ vector_databases_namespace }}-{{ vector_da
 data_consistency_vdb_container: "redis"
 data_consistency_vdb_secret_name: "redis-cluster-secret"
 data_consistency_vdb_port: 6379
+
+data_consistency_milvus_service: "milvus"
+data_consistency_milvus_secret_name: "milvus-secret"
+data_consistency_milvus_port: 19530
 
 # --- PostgreSQL-backed stores. Host, port, database, user and password all come
 #     from the Secret each chart already publishes; only the workload name and
@@ -81,6 +86,7 @@ data_consistency_keycloak_url: >-
 #     a store the component registry would not have installed is not counted. ---
 vector_databases_enabled: false                        # app_vector_databases
 vector_databases_namespace: "vdb"                      # app_vector_databases
+vector_databases_helm_release_name: "vdb"              # app_vector_databases
 vector_databases_vector_store: "milvus"                # app_vector_databases (milvus | redis-cluster | mssql | pgvector)
 chat_history_enabled: false                            # app_chat_history
 chat_history_namespace: "chat-history"                 # app_chat_history
