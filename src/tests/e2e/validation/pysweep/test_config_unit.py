@@ -26,6 +26,8 @@ CLIENT = {
     "failures_allowed": 200,
     "input_tokens": 128,
     "warmup_requests": 1,
+    "processes": 0,
+    "ramp": "2s",
 }
 
 CLIENT_YAML = """
@@ -37,6 +39,8 @@ CLIENT_YAML = """
           failures_allowed: 200
           input_tokens: 128
           warmup_requests: 1
+          processes: 0
+          ramp: 2s
 """
 
 
@@ -202,6 +206,8 @@ def test_client_knobs_bind_to_benchmark_flags():
         "client.failures_allowed": "-e",
         "client.input_tokens": "-x",
         "client.warmup_requests": "-w",
+        "client.processes": "-p",
+        "client.ramp": "--ramp",
     }
 
 

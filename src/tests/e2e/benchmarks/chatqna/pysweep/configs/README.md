@@ -50,6 +50,8 @@ is one more load test, and nothing on the cluster changes.
 | `failures_allowed` | `-e` | Failed requests tolerated before the run gives up. |
 | `input_tokens` | `-x` | Pad/trim every question to this many tokens; `0` leaves them as written. |
 | `warmup_requests` | `-w` | Requests per worker discarded as warmup. |
+| `processes` | `-p` | Load processes the users are split across; `0` = one per 16 users (at most the CPU count). |
+| `ramp` | `--ramp` | Spread the users' first requests over this time, on top of `worker_startup_delay`, e.g. `2s`. |
 | `server` | `-s` | Optional. Default: the deployment's own ingress, `https://<base_domain_name>/api/v1/chatqna`. |
 | `bearer_file` | `-b` | Optional. Default: tokens minted by pysweep and re-minted before every run. A supplied file is never refreshed. |
 

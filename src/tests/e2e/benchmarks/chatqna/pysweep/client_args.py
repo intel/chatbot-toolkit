@@ -43,7 +43,7 @@ CONCURRENCY = ClientArg(
     flag="-c",
     dest="c",
     yaml_name="concurrency",
-    summary="Number of concurrent users (worker threads).",
+    summary="Number of concurrent users.",
 )
 DURATION = ClientArg(
     flag="-d",
@@ -90,6 +90,18 @@ WARMUP_REQUESTS = ClientArg(
     yaml_name="warmup_requests",
     summary="Requests per worker excluded from the results as warmup.",
 )
+PROCESSES = ClientArg(
+    flag="-p",
+    dest="p",
+    yaml_name="processes",
+    summary="Load processes the users are split across (0 = one per 16 users).",
+)
+RAMP = ClientArg(
+    flag="--ramp",
+    dest="ramp",
+    yaml_name="ramp",
+    summary="Spread the users' first requests over this time, on top of the startup delay, e.g. '2s'.",
+)
 
 CLIENT_ARGS: tuple[ClientArg, ...] = (
     QUESTION_FILE,
@@ -102,6 +114,8 @@ CLIENT_ARGS: tuple[ClientArg, ...] = (
     BEARER_FILE,
     INPUT_TOKENS,
     WARMUP_REQUESTS,
+    PROCESSES,
+    RAMP,
 )
 
 PROVISIONED_ARGS: tuple[ClientArg, ...] = (SERVER, BEARER_FILE)

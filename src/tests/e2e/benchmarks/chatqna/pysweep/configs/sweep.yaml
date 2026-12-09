@@ -17,3 +17,5 @@ client:
   failures_allowed: 200
   input_tokens: [128, 256]
   warmup_requests: 1
+  processes: 0
+  ramp: 2s

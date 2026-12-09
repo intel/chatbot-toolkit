@@ -4,7 +4,6 @@
 
 import argparse
 import csv
-import linecache
 import logging
 import re
 import sys
@@ -288,8 +287,6 @@ def write_bearer_file(path: str, helper, workers: int) -> None:
     """Write one distinct token per worker; APISIX rate-limits per Authorization header value."""
     tokens = [helper.access_token for _ in range(workers)]
     Path(path).write_text("".join(token + "\n" for token in tokens))
-    # benchmark.py reads tokens via linecache; checkcache() misses same-size, same-mtime rewrites.
-    linecache.clearcache()
 
 
 @contextmanager

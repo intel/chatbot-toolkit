@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 BUILD_CONFIG_DIR_ENV_VAR = "PYSWEEP_BUILD_CONFIG_DIR"
 BUILD_CONFIG_FALLBACKS = tuple(str(root / "env" / "local") for root in deploy_roots())
 # Same files and order as tests/e2e/conftest.py; later files win.
-BUILD_CONFIG_FILES = ("global_config.yaml", "config.erag.yaml", "config.inference.yaml")
+BUILD_CONFIG_FILES = ("global_config.yaml", "config.chatbot.yaml", "config.inference.yaml")
 
 
 # Arbitrary; only has to outlast one run.

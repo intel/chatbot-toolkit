@@ -70,6 +70,8 @@ client:                                    # CLIENT knobs: required, inner loop
   failures_allowed: 200
   input_tokens: 128
   warmup_requests: 1
+  processes: 0
+  ramp: 2s
 ```
 
 - A **single value** is fixed across the sweep; a **list** contributes one
@@ -447,7 +449,7 @@ tox -e e2e -- -k pysweep
 `-k pysweep` selects just the pysweep tests; drop it to run the whole suite. The
 shared conftest's two options both default to a co-located deployment
 (`--build-config-dir`, default `../../../../env/local`, from which it reads
-`global_config.yaml`, `config.erag.yaml` and `config.inference.yaml` — they also
+`global_config.yaml`, `config.chatbot.yaml` and `config.inference.yaml` — they also
 drive the `fingerprint.enabled` skip — and
 `--credentials-file`), so on the deployment host no flags are needed. Elsewhere:
 

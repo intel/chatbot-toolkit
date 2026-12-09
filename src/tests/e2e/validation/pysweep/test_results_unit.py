@@ -41,6 +41,8 @@ CLIENT = {
     "failures_allowed": 200,
     "input_tokens": 128,
     "warmup_requests": 1,
+    "processes": 0,
+    "ramp": "2s",
 }
 
 

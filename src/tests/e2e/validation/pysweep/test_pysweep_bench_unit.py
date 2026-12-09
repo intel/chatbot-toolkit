@@ -6,8 +6,8 @@ import ast
 import csv
 import itertools
 import json
-import linecache
 import logging
+import signal
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -37,6 +37,8 @@ CLIENT = {
     "failures_allowed": 200,
     "input_tokens": 128,
     "warmup_requests": 1,
+    "processes": 0,
+    "ramp": "2s",
 }
 
 
@@ -250,6 +252,8 @@ def test_client_combination_renders_to_benchmark_argv():
         "-e", "200",
         "-x", "128",
         "-w", "1",
+        "-p", "0",
+        "--ramp", "2s",
     ]
 
 
@@ -260,6 +264,7 @@ def test_rendered_argv_is_accepted_by_benchmark_parse_args():
     argv = BenchmarkClientArgs.from_settings(cfg.client_combinations()[0]).to_argv()
     parsed = _parse_benchmark_argv(argv)
     assert (parsed.c, parsed.d, parsed.x, parsed.f) == (16, "3m", 0, "../questions-short.csv")
+    assert (parsed.p, parsed.ramp) == (0, "2s")
     assert (parsed.e, parsed.w, parsed.u) == (200, 1, "0s")
 
 
@@ -588,13 +593,12 @@ def test_provision_mints_one_distinct_token_per_worker(monkeypatch):
 
 @allure.feature("pysweep")
 def test_provision_refresh_mints_new_tokens_benchmark_can_see(monkeypatch):
-    """Without invalidating linecache, benchmark.py would reuse the first run's tokens."""
     _fake_keycloak(monkeypatch)
     with psb.provision_benchmark_target([], workers=2) as args:
         bearer = args[args.index("-b") + 1]
-        first = [linecache.getline(bearer, n).strip() for n in (1, 2)]
+        first = psb.benchmark.read_bearers(bearer, 2)
         args.refresh()
-        second = [linecache.getline(bearer, n).strip() for n in (1, 2)]
+        second = psb.benchmark.read_bearers(bearer, 2)
     assert all(first) and all(second)
     assert not set(first) & set(second), "a refresh must hand out new tokens"
 
@@ -1063,3 +1067,16 @@ def test_load_parameters_line_names_the_derived_tokenizer():
         BenchmarkClientArgs.from_settings(cfg.client_combinations()[0]).snapshot()
     )
     assert "tokenizer" not in block
+
+
+@allure.feature("pysweep")
+def test_run_benchmark_gives_the_caller_its_signal_handlers_back(monkeypatch):
+    def fake_run(args, output_file):
+        signal.signal(signal.SIGINT, lambda s, f: None)
+        signal.signal(signal.SIGTERM, lambda s, f: None)
+        return 0, output_file
+
+    before = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    monkeypatch.setattr(psb.benchmark, "_run", fake_run)
+    assert psb.benchmark.run_benchmark(object(), output_file="out.csv") == (0, "out.csv")
+    assert {sig: signal.getsignal(sig) for sig in before} == before

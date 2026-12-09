@@ -24,7 +24,9 @@ from .client_args import (
     DURATION,
     FAILURES_ALLOWED,
     INPUT_TOKENS,
+    PROCESSES,
     QUESTION_FILE,
+    RAMP,
     SERVER,
     WARMUP_REQUESTS,
     WORKER_STARTUP_DELAY,
@@ -117,6 +119,8 @@ class ClientConfig(_StrictModel):
     failures_allowed: Annotated[NonNegativeCountValue, FAILURES_ALLOWED]
     input_tokens: Annotated[NonNegativeCountValue, INPUT_TOKENS]
     warmup_requests: Annotated[NonNegativeCountValue, WARMUP_REQUESTS]
+    processes: Annotated[NonNegativeCountValue, PROCESSES]
+    ramp: Annotated[DurationListValue, RAMP]
 
     # Auto-provisioned when omitted; never a product dimension.
     server: Annotated[PathValue | None, SERVER] = None
