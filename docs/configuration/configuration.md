@@ -91,7 +91,7 @@ See [models.md](models.md).
 | `vector_databases_vector_dims` | `768` | Auto-detected; override if detection fails |
 | `vector_databases_milvus_storage_size` | `25Gi` | Milvus PVC size |
 
-Backends: **milvus** (default; standalone, purpose-built vector search), **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy).
+Backends: **milvus** (default; standalone, purpose-built vector search), **redis-cluster** (production, 1M+ vectors, HA, scalable; license prompt on deploy), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy).
 
 Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.chatbot.yaml`), milvus 25Gi (`vector_databases_milvus_storage_size`), mssql 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
 
@@ -103,6 +103,8 @@ The installer generates the database password and hands the connection details t
 ### Redis cluster
 
 A 3-node StatefulSet (masters only, 16384 hash slots, DNS-based topology) running Redis 8.2.2, which includes RediSearch and RedisJSON. Metrics are on port `9121`. Grafana dashboard: **VectorDB / Redis**.
+
+You're responsible for accepting the Redis license terms (RSALv2 / SSPLv1 / AGPLv3, https://redis.io/legal/licenses/). With `redis-cluster`, `install chatbot` stops and asks you to accept. Type `Y` and press ENTER. The install aborts unless you accept. To accept without the prompt, for example in automation, set `REDIS_ACCEPT_LICENSE=Y` in the installer's environment.
 
 Check the cluster:
 
