@@ -95,16 +95,30 @@ class LlmModel(Property):
         except Exception as exc:  # noqa: BLE001
             raise PropertyApplyError(f"Cannot patch GMConnector {self.namespace}/{GMC_NAME}: {exc}") from exc
 
-    def _other_llms(self, desired: str) -> list[str]:
-        llms = model_catalog.llm_names(self.catalog)
-        return [name for name in self.served.deployed() if name != desired and name in llms]
+    def _resized(self, desired: str, sizing: Sizing) -> bool:
+        """Whether the deployed ``desired`` differs in size from what deploy would give it."""
+        target = model_catalog.catalog_sizing(desired, self.catalog)
+        for field in ("cpu", "memory", "replicas"):
+            if getattr(sizing, field) is not None:
+                target[field] = getattr(sizing, field)
+        current = self.served.serving(desired)
+        return any(target[field] is None or str(target[field]) != str(current[field]) for field in target)
 
     def serve(self, desired: str, sizing: Sizing | None = None) -> None:
-        """Free the CPUs other LLMs hold, then deploy ``desired`` and wait for it to be Ready."""
+        """Free the CPUs other LLMs (and a differently sized ``desired``) hold, then deploy ``desired``."""
         sizing = self.sizing if sizing is None else sizing
         try:
-            for name in self._other_llms(desired):
-                logger.info("Undeploying %s to make room for %s.", name, desired)
+            llms = model_catalog.llm_names(self.catalog)
+            for name in self.served.deployed():
+                if name not in llms:
+                    continue
+                if name != desired:
+                    logger.info("Undeploying %s to make room for %s.", name, desired)
+                elif self._resized(desired, sizing):
+                    # model-manager's placement pre-flight counts the old replicas' cores as taken.
+                    logger.info("Undeploying %s to redeploy it with a different size.", name)
+                else:
+                    continue
                 self.manager.undeploy(name)
             logger.info("Deploying %s with %s.", desired, " ".join(sizing.argv()) or "the catalog's sizing")
             self.manager.deploy(desired, sizing)

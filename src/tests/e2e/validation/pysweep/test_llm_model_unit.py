@@ -21,6 +21,8 @@ models:
     model_id: casperhansen/llama-3-8b-instruct-awq
     category: llm
     server_version: "0.24.0"
+    cpu: 32
+    memory: 24Gi
   - name: qwen3-14b
     model_id: Qwen/Qwen3-14B
     category: llm
@@ -36,6 +38,9 @@ models:
 runtimes:
   vllm:
     default_version: "0.24.0"
+    categories:
+      llm:
+        defaults: { cpu: 8, memory: "16Gi" }
     versions:
       "0.24.0":
         image: docker.io/vllm/vllm-openai-cpu:v0.24.0
@@ -65,6 +70,7 @@ class Cluster:
         self.pointed_model = pointed
         self.ready = True
         self.fail_deploy = None
+        self.sizes = {}
         self.spec = _spec({"endpoint": "/v1/chat/completions"} if llm_config is None else llm_config)
 
     def undeploy(self, name):
@@ -80,6 +86,9 @@ class Cluster:
 
     def deployed(self):
         return sorted(self.deployed_models)
+
+    def serving(self, name):
+        return self.sizes.get(name, {"replicas": 1, "cpu": "32", "memory": "24Gi", "image": "vllm"})
 
     def pointed(self):
         return self.pointed_model
@@ -151,6 +160,7 @@ def test_apply_frees_other_llms_then_deploys_then_repoints(make):
 @allure.feature("pysweep")
 def test_apply_leaves_non_llm_and_uncatalogued_models_alone(make):
     cluster = Cluster(deployed=["nomic-embed", "bge-reranker-v2-m3", "qwen3-14b"])
+    cluster.sizes["qwen3-14b"] = {"replicas": 1, "cpu": "8", "memory": "16Gi"}
     make(cluster).apply("qwen3-14b")
     assert [entry[0] for entry in cluster.log] == ["deploy", "patch"]
 
@@ -160,6 +170,29 @@ def test_apply_redeploys_the_current_model_with_the_default_sizing(make):
     cluster = Cluster(deployed=["llama3-8b-awq"], llm_config={"LLM_MODEL_NAME": "llama3-8b-awq"})
     make(cluster).apply("llama3-8b-awq")
     assert cluster.log == [("deploy", "llama3-8b-awq", Sizing())]
+
+
+@allure.feature("pysweep")
+def test_apply_undeploys_the_model_first_when_its_size_changes(make):
+    cluster = Cluster(deployed=["llama3-8b-awq"])
+    cluster.sizes["llama3-8b-awq"] = {"replicas": 4, "cpu": "24", "memory": "24Gi"}
+    make(cluster).apply("llama3-8b-awq")
+    assert [entry[:2] for entry in cluster.log[:2]] == [("undeploy", "llama3-8b-awq"), ("deploy", "llama3-8b-awq")]
+
+
+@allure.feature("pysweep")
+def test_serve_keeps_the_model_when_the_explicit_size_matches(make):
+    cluster = Cluster(deployed=["llama3-8b-awq", "qwen3-14b"])
+    cluster.sizes["llama3-8b-awq"] = {"replicas": 4, "cpu": "24", "memory": "24Gi"}
+    sizing = Sizing(cpu="24", memory="24Gi", replicas=4)
+    make(cluster).serve("llama3-8b-awq", sizing)
+    assert cluster.log == [("undeploy", "qwen3-14b"), ("deploy", "llama3-8b-awq", sizing)]
+
+
+@allure.feature("pysweep")
+def test_catalog_sizing_falls_back_to_the_category_and_one_replica(catalog):
+    assert model_catalog.catalog_sizing("llama3-8b-awq", catalog) == {"cpu": "32", "memory": "24Gi", "replicas": 1}
+    assert model_catalog.catalog_sizing("qwen3-14b", catalog) == {"cpu": "8", "memory": "16Gi", "replicas": 1}
 
 
 @allure.feature("pysweep")
