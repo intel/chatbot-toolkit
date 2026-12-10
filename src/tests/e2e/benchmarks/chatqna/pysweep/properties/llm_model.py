@@ -86,7 +86,10 @@ class LlmModel(Property):
         patch = step_config_patch(gmc.raw.get("spec", {}), STEP_NAME, ENV_VAR, model)
         if patch is None:
             return
-        logger.info("Setting the Llm step's %s=%s in GMConnector %s/%s.", ENV_VAR, model, self.namespace, GMC_NAME)
+        if model is None:
+            logger.info("Removing %s from the Llm step of GMConnector %s/%s.", ENV_VAR, self.namespace, GMC_NAME)
+        else:
+            logger.info("Setting the Llm step's %s=%s in GMConnector %s/%s.", ENV_VAR, model, self.namespace, GMC_NAME)
         try:
             gmc.patch(patch, type="json")
         except Exception as exc:  # noqa: BLE001
