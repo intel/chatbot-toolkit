@@ -1,9 +1,9 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 #
-# Expected cluster state after an es_auto_installer.sh layered teardown.
+# Expected cluster state after a toolkit_manager.sh layered teardown.
 # Consumed by test_uninstall.py, selected via the CLUSTER_STATE env var
-# (erag | inference | platform | all). Driven by run_scenario.py from
+# (chatbot | inference | platform | all). Driven by run_scenario.py from
 # scenarios.yaml (SCENARIO=uninstall, CLUSTER_STATE=<layer>).
 #
 # Per layer:
@@ -19,7 +19,7 @@
 
 layers:
 
-  erag:
+  chatbot:
     removed_namespaces:
       - auth-apisix
       - chat-history
@@ -34,7 +34,7 @@ layers:
       - system
     removed_crd_groups:
       - apisix.apache.org
-    retained_namespaces:      # inference + platform still installed below erag
+    retained_namespaces:      # inference + platform still installed below chatbot
       - kserve
       - istio-system
 

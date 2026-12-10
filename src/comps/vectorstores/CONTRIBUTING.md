@@ -96,7 +96,7 @@ You would have to:
         - define the deployment in a separate folder under `deployment/components/vector_databases/templates/<your-db>`
         - it is recommended to define and mount a PersistentVolumeClaim for data storage
 - ensure that the initialization data (for example - root password) is referenced from a secret
-- add the newly added database to [Configuration Reference › Vector database](../../../docs/customize/configuration.md#vector-database)
+- add the newly added database to [Configuration Reference › Vector database](../../../docs/configuration/configuration.md#vector-database)
 - implement the `vector_database` ansible task in `deployment/roles/app_vector_databases/`:
     - create an additional block, similar to `name: Configure Redis-like vector store`, so that:
         - password(s) are generated and stored
@@ -114,7 +114,7 @@ You would have to:
         - add conditional logic for that container [here](../../../deployment/components/edp/templates/ingestion/ingestion-configmap.yaml)
 - remember to include pod/deployment security contexts so that containers run as non-root users, they drop not needed capabilities and apply proper seccomp profiles
 - implement proper ansible values.yaml override file in `deployment/roles/app_vector_databases/templates/values.yaml.j2` that generates a compatible `values.yaml` file via ansible 
-- verify that the `vector_database` component is deployable by configuring and deploying the solution via `env/<name>/config.erag.yaml`
+- verify that the `vector_database` component is deployable by configuring and deploying the solution via `env/<name>/config.chatbot.yaml`
 
 ## 2.2 (Optional) Implement telemetry
 Some vector databases provide built-in Prometheus metrics endpoints for monitoring database performance, resource usage, and query statistics. When implementing your vector database, check if it supports native Prometheus metrics export.

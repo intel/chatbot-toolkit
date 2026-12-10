@@ -8,7 +8,7 @@ Most deployments never need this. Reach for it when your environment cannot pull
 
 ## Registry configuration
 
-Set in `env/<name>/config.erag.yaml`:
+Set in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 registry: "docker.io/intel"    # Default: public registry
@@ -97,7 +97,7 @@ Worker nodes must be able to reach the registry, so bind it to a routable addres
 ./update_images.sh --build --push --registry <node-ip-or-host>:5000
 ```
 
-Then point the deployment at it in `env/<name>/config.erag.yaml`:
+Then point the deployment at it in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 registry: "<node-ip-or-host>:5000"
@@ -126,4 +126,4 @@ This uploads all built images to the registry specified during setup.
 | Topic | Link |
 |-------|------|
 | Image registry map and Dockerfiles | `deployment/images.yaml` |
-| Toolkit Manager configuration | [`../../docs/customize/configuration.md`](https://github.com/intel/toolkit-manager/blob/main/docs/customize/configuration.md) |
+| Toolkit Manager configuration | [`../../docs/configuration/configuration.md`](https://github.com/intel/toolkit-manager/blob/main/docs/configuration/configuration.md) |

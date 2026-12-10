@@ -1,7 +1,7 @@
 # Copyright (C) 2024-2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-from unittest.mock import patch  #, AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -370,3 +370,55 @@ async def test_async_call_reranker_vllm_normalises_data_wrapper(vllm_reranker):
         result = await vllm_reranker._async_call_reranker("What is DL?", ["DL is not...", "DL is..."])
 
     assert result == [{"index": 1, "score": 0.9}, {"index": 0, "score": 0.3}]
+
+
+def _doc(text, **metadata):
+    return TextDoc(text=text, metadata=metadata)
+
+
+async def _score(reranker, docs, scores):
+    with patch.object(reranker, "_async_call_reranker", AsyncMock(return_value=scores)) as call:
+        result = await reranker._score_with_titles("question", docs)
+    return call.call_args.args[1], result
+
+
+@pytest.mark.asyncio
+async def test_score_with_titles_lifts_only_the_best_chunk_of_each_file(test_class):
+    docs = [_doc("a1", object_name="a.txt"), _doc("a2", object_name="a.txt"), _doc("b1", object_name="b.txt"), _doc("link", url="https://example.com/")]
+    scores = [{"index": 0, "score": 0.01}, {"index": 1, "score": 0.015}, {"index": 2, "score": 0.9}, {"index": 3, "score": 0.3},
+              {"index": 4, "score": 0.6}, {"index": 5, "score": 0.1}]
+    texts, result = await _score(test_class, docs, scores)
+    assert texts == ["a1", "a2", "b1", "link", "a", "b"]
+    assert result == [{"index": 0, "score": 0.01}, {"index": 1, "score": 0.6}, {"index": 2, "score": 0.9}, {"index": 3, "score": 0.3}]
+
+
+@pytest.mark.asyncio
+async def test_score_with_titles_lifts_each_file_sharing_a_title(test_class):
+    docs = [_doc("x", bucket_name="one", object_name="report.pdf"), _doc("y", bucket_name="two", object_name="report.pdf")]
+    _, result = await _score(test_class, docs, [{"index": 0, "score": 0.01}, {"index": 1, "score": 0.001}, {"index": 2, "score": 0.5}])
+    assert result == [{"index": 0, "score": 0.5}, {"index": 1, "score": 0.5}]
+
+
+@pytest.mark.asyncio
+async def test_score_with_titles_never_lowers_a_score(test_class):
+    _, result = await _score(test_class, [_doc("x", object_name="a.txt")], [{"index": 0, "score": 0.5}, {"index": 1, "score": 0.001}])
+    assert result == [{"index": 0, "score": 0.5}]
+
+
+@pytest.mark.asyncio
+async def test_run_scores_titles_separately_and_returns_original_text(test_class):
+    input_data = SearchedDoc(
+        user_prompt="Who is associated with Project Nexus?",
+        retrieved_docs=[
+            TextDoc(text="Quarterly update", metadata={"bucket_name": "default", "object_name": "Veldrix Tormanheim - Project Nexus.txt"}),
+            TextDoc(text="Unrelated", metadata={"bucket_name": "default", "object_name": "other.txt"}),
+        ],
+        top_n=1,
+    )
+    scores = [{"index": 0, "score": 0.0001}, {"index": 1, "score": 0.01}, {"index": 2, "score": 0.19}, {"index": 3, "score": 0.0}]
+    with patch.object(test_class, "_async_call_reranker", AsyncMock(return_value=scores)) as call:
+        result = await test_class.run(input_data)
+
+    assert call.call_args.args[1] == ["Quarterly update", "Unrelated", "Veldrix Tormanheim - Project Nexus", "other"]
+    assert [d.text for d in result.data["reranked_docs"]] == ["Quarterly update"]
+    assert result.data["reranked_docs"][0].metadata["reranker_score"] == 0.19

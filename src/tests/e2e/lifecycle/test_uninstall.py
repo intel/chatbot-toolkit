@@ -71,7 +71,7 @@ def _application_secrets(k8s_helper, namespace):
 
 def _verify_layer(k8s_helper, layer):
     """Assert that a layered teardown of `layer` removed exactly its resources and left lower
-    layers intact. `layer` is one of erag/inference/platform/all (keys in uninstall_layers.yaml).
+    layers intact. `layer` is one of chatbot/inference/platform/all (keys in uninstall_layers.yaml).
 
     Beyond namespaces, this checks the leftover classes a helm-based teardown commonly misses:
     Helm releases in removed namespaces, layer-owned CRD groups, and orphaned PVCs/secrets.
@@ -151,11 +151,11 @@ def _verify_layer(k8s_helper, layer):
         if stale:
             problems.append(f"Path grants still owned by removed or missing namespaces: {stale}")
 
-    # 9) erag teardown deletes its realm through the platform Keycloak, which stays installed.
+    # 9) chatbot teardown deletes its realm through the platform Keycloak, which stays installed.
     #    The realm endpoint needs no token, so this works after chattool-credentials is gone. The
     #    master realm is checked first: a 404 only proves the realm is gone if the same base URL
     #    serves master (a wrong path prefix also answers 404).
-    if layer == "erag":
+    if layer == "chatbot":
         problems.extend(_realm_deleted_problems(keycloak_base_url()))
 
     assert not problems, (
@@ -164,22 +164,22 @@ def _verify_layer(k8s_helper, layer):
 
 
 @allure.testcase("DSPTV-T217")
-def test_uninstall_erag(k8s_helper):
-    """After `es_auto_installer.sh teardown erag`, the erag application layer must be fully
+def test_uninstall_chatbot(k8s_helper):
+    """After `toolkit_manager.sh teardown chatbot`, the chatbot application layer must be fully
     gone while the inference and platform layers below it stay intact."""
-    _verify_layer(k8s_helper, "erag")
+    _verify_layer(k8s_helper, "chatbot")
 
 
 @allure.testcase("DSPTV-T218")
 def test_uninstall_inference(k8s_helper):
-    """After `es_auto_installer.sh teardown inference`, the inference layer must be fully gone
+    """After `toolkit_manager.sh teardown inference`, the inference layer must be fully gone
     while the platform layer below it stays intact."""
     _verify_layer(k8s_helper, "inference")
 
 
 @allure.testcase("DSPTV-T219")
 def test_uninstall_platform(k8s_helper):
-    """After `es_auto_installer.sh teardown platform`, the platform layer must be fully gone,
+    """After `toolkit_manager.sh teardown platform`, the platform layer must be fully gone,
     leaving only the bare Kubernetes cluster (infrastructure layer)."""
     _verify_layer(k8s_helper, "platform")
 

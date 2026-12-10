@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 ---
 # =============================================================================
-# Pipeline defaults — fetched via: toolkit_manager.sh init erag --flavour translation
+# Pipeline defaults — fetched via: toolkit_manager.sh init chatbot --flavour translation
 # =============================================================================
 
 # --- Container images ---
@@ -40,18 +40,19 @@ inference_models:
 
 # --- Vector DB (app_vector_databases) ---
 # vector_databases_namespace: "vdb"
-# vector_databases_vector_store: "redis-cluster"    # redis-cluster | redis | mssql | pgvector | milvus
+# vector_databases_vector_store: "milvus"           # milvus | redis-cluster | redis | mssql | pgvector
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768         # auto-detected; override for unknown models
+# vector_databases_milvus_storage_size: "25Gi"   # Milvus PVC; see docs/configuration/configuration.md
 
 # --- Backup and restore (Velero) ---
 # Opt-in. Requires the core installer's velero component and CSI-snapshot-capable
-# storage (storage_backend: nfs or ceph) — see docs/operate/backup.md in this repository.
+# storage (storage_backend: nfs or ceph) — see docs/deployment/backup-and-restore.md in this repository.
 # What is captured is declared in deployment/backup_profile.yaml.
 backup_enabled: false
 # upgrade_backup_max_age_hours: 6      # how fresh a backup the upgrade gate demands
 
 # --- Path overrides (paths inside the ext repo) ---
-deployment_dir: "{{ playbook_dir }}/../ext/enterprise.ai-erag/deployment"
+deployment_dir: "{{ playbook_dir }}/../ext/chatbot-toolkit/deployment"
 components_dir: "{{ deployment_dir }}/components"
 pipelines_dir: "{{ deployment_dir }}/pipelines/"

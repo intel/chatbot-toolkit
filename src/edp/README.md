@@ -30,11 +30,11 @@ The Intel® Chatbot Toolkit Enhanced Data Preparation (EDP) service provides adv
 
 - Python >=3.11 is required to run EDP.
 - A stand alone `redis` server for task management is required.
-- A stand alone vector database deployed is required. List of supported databases can be found in [Configuration Reference › Vector database](../../docs/customize/configuration.md#vector-database)
+- A stand alone vector database deployed is required. List of supported databases can be found in [Configuration Reference › Vector database](../../docs/configuration/configuration.md#vector-database)
 - A stand alone `postgresql` server for storing file and link entries is required.
 - A S3 compatible storage (one of the following)
     - A stand alone `SeaweedFS` server for storing files. This is included and optional.
-    - An external AWS S3 bucket. For step-by-step instructions on creating one with the AWS CLI, see [docs/customize/aws_s3.md](../../docs/customize/aws_s3.md).
+    - An external AWS S3 bucket. For step-by-step instructions on creating one with the AWS CLI, see [docs/configuration/aws-s3.md](../../docs/configuration/aws-s3.md).
     - External server compatible with the S3 API
 
 - Running application server:
@@ -46,10 +46,10 @@ The Intel® Chatbot Toolkit Enhanced Data Preparation (EDP) service provides adv
 
 ## Configuration
 
-Similar to other Intel® Chatbot Toolkit components, EDP has its own section under `env/<name>/config.erag.yaml`. All possible configuration options are listed in [deployment/components/edp/values.yaml](../../deployment/components/edp/values.yaml).
+Similar to other Intel® Chatbot Toolkit components, EDP has its own section under `env/<name>/config.chatbot.yaml`. All possible configuration options are listed in [deployment/components/edp/values.yaml](../../deployment/components/edp/values.yaml).
 
 ### Storage endpoints
-Use the config.erag.yaml file to define the storage backend. Set the desired `storageType` under the edp section in your env config. Then, configure the appropriate sub-section based on the selected type.
+Use the config.chatbot.yaml file to define the storage backend. Set the desired `storageType` under the edp section in your env config. Then, configure the appropriate sub-section based on the selected type.
 
 #### Internal SeaweedFS Storage (default)
 This will deploy and use the bundled SeaweedFS instance:
@@ -78,9 +78,9 @@ edp:
     bucketNameRegexFilter: ".*"
 ```
 
-For step-by-step instructions on creating the required AWS resources such as S3 buckets and SQS queues with the AWS CLI, refer to [docs/customize/aws_s3.md](../../docs/customize/aws_s3.md).
+For step-by-step instructions on creating the required AWS resources such as S3 buckets and SQS queues with the AWS CLI, refer to [docs/configuration/aws-s3.md](../../docs/configuration/aws-s3.md).
 
-Optionally, the environment variables (using the same names as in the legacy bash-based deployment, such as `edp_storage_type`, `s3_access_key`, `s3_secret_key`, etc.) can be exported instead of using config.erag.yaml. However, defining configuration in the YAML file is preferred for clarity, consistency, and better integration with automated Ansible-based deployments.
+Optionally, the environment variables (using the same names as in the legacy bash-based deployment, such as `edp_storage_type`, `s3_access_key`, `s3_secret_key`, etc.) can be exported instead of using config.chatbot.yaml. However, defining configuration in the YAML file is preferred for clarity, consistency, and better integration with automated Ansible-based deployments.
 
 #### S3 API Compatible Storage
 To use other storage server that is compatible with S3 API, follow similar steps as in the above AWS S3 storage with substitution to your s3-compatible endpoint settings:
@@ -100,14 +100,14 @@ edp:
 > [!IMPORTANT]
 > When using NetApp ONTAP as the S3-compatible storage endpoint, ensure that the NetApp appliance software is upgraded to version 9.16.1P4 or above.
 
-Optionally, the environment variables (using the same names as in the legacy bash-based deployment, such as `edp_storage_type`, `s3_compatible_endpoint`, `s3_access_key`, `s3_secret_key`, etc.) can be exported instead of using config.erag.yaml. However, defining configuration in the YAML file is preferred for clarity, consistency, and better integration with automated Ansible-based deployments.
+Optionally, the environment variables (using the same names as in the legacy bash-based deployment, such as `edp_storage_type`, `s3_compatible_endpoint`, `s3_access_key`, `s3_secret_key`, etc.) can be exported instead of using config.chatbot.yaml. However, defining configuration in the YAML file is preferred for clarity, consistency, and better integration with automated Ansible-based deployments.
 
 > [!NOTE]
 > If your S3-compatible backend does not support bucket event notifications, you must enable scheduled or manual synchronization. See the [Storage Synchronization section](#storage-synchronization) for instructions.
 
-Then deploy the application by following the instructions in [Deploy Intel® Chatbot Toolkit](../../docs/deploy/install_rag.md). Deploy from the core installer root:
+Then deploy the application by following the instructions in [Deploy Intel® Chatbot Toolkit](../../docs/deployment/install-rag.md). Deploy from the core installer root:
 ```bash
-./es_auto_installer.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
 After successful deployment, upload files using either WebGUI or cURL:
@@ -119,7 +119,7 @@ curl -X PUT "https://localhost:9191/default/test.txt" --upload-file test.txt -H 
 ## Storage Synchronization
 If the configured S3-compatible storage does not support bucket notifications, files uploaded to the storage will not be automatically registered in the EDP database, and they won't be visible in the Intel® Chatbot Toolkit UI.
 
-To address this limitation, Enterprise DataPrep provides a pull-based synchronization mechanism. When enabled, it periodically scans the configured storage and updates the internal database accordingly.
+To address this limitation, EDP provides a pull-based synchronization mechanism. When enabled, it periodically scans the configured storage and updates the internal database accordingly.
 
 To use it, edit the [deployment/components/edp/values.yaml](../../deployment/components/edp/values.yaml) file and set the `celery.config.scheduledSync.enabled` to `true`.
 
@@ -410,7 +410,7 @@ EDP generates presigned URLs that allow users to upload, download, or delete fil
 - `GET` is allowed for any product role (`CHATTOOL-user`, `CHATTOOL-maintainer`, `CHATTOOL-admin`).
 - `PUT` and `DELETE` require `CHATTOOL-maintainer` or `CHATTOOL-admin`.
 
-EDP first tries to sign with the caller's own storage credentials through STS `AssumeRoleWithWebIdentity`. Storage backends without STS (SeaweedFS without `edp_rbac_enabled`, AWS S3, ONTAP S3) cannot do that, so the installer enables the system credentials fallback by default and EDP signs with its own storage credentials. In that mode the role check above is the only authorization, and URLs are issued only for buckets that match the bucket name filter. To make a missing STS endpoint fail with HTTP 400 instead, set the following in `env/<name>/config.erag.yaml`:
+EDP first tries to sign with the caller's own storage credentials through STS `AssumeRoleWithWebIdentity`. Storage backends without STS (SeaweedFS without `edp_rbac_enabled`, AWS S3, ONTAP S3) cannot do that, so the installer enables the system credentials fallback by default and EDP signs with its own storage credentials. In that mode the role check above is the only authorization, and URLs are issued only for buckets that match the bucket name filter. To make a missing STS endpoint fail with HTTP 400 instead, set the following in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 edp_presigned_url_credentials_system_fallback: false
@@ -428,9 +428,9 @@ docker run --rm -p 9191:9191 -e initialBuckets=default,secondary -t adobe/s3mock
 
 The following placeholder `<your-IP-address>` should be replaced with the external IP address of the host machine where the Docker container is being executed.
 
-Configure EDP for the S3 compatible storage by either exporting environment variables or setting values in your `env/<name>/config.erag.yaml`. If using an environment that requires proxy usage, ensure that you add `<your-IP-address>` to the `noProxy` variable in `env/<name>/global_config.yaml`.
+Configure EDP for the S3 compatible storage by either exporting environment variables or setting values in your `env/<name>/config.chatbot.yaml`. If using an environment that requires proxy usage, ensure that you add `<your-IP-address>` to the `noProxy` variable in `env/<name>/global_config.yaml`.
 
-Example `config.erag.yaml` snippet to configure S3 compatible storage:
+Example `config.chatbot.yaml` snippet to configure S3 compatible storage:
 
 ```yaml
 edp:

@@ -450,7 +450,7 @@ class MultiHop_Evaluator(Evaluator):
 
 
 # Config file names expected inside the build config directory (kept in sync with tests/e2e/conftest.py)
-BUILD_CONFIG_FILES = ["global_config.yaml", "config.erag.yaml", "config.inference.yaml"]
+BUILD_CONFIG_FILES = ["global_config.yaml", "config.chatbot.yaml", "config.inference.yaml"]
 
 
 """ Validate auth file and cluster configuration directory exist"""

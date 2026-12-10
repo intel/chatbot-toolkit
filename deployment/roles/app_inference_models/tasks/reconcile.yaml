@@ -165,9 +165,7 @@
           {{ inference_model_manager_path }} undeploy {{ item }}
           --wait --wait-timeout
           {{ (inference_undeploy_wait_retries | int) * (inference_undeploy_wait_delay | int) }}
-      environment:
-        KUBECONFIG: "{{ lookup('env', 'KUBECONFIG') | default('~/.kube/config', true) }}"
-        MM_CONFIG: "{{ env_dir }}/models-rag.yaml"
+      environment: "{{ _inference_models_mm_env }}"
       loop: "{{ _undeploy_names }}"
       register: _undeploy_result
       changed_when: "'undeployed' in (_undeploy_result.stdout | default(''))"

@@ -6,7 +6,7 @@ Intel® Chatbot Toolkit supports multiple models for LLM inference, text embeddi
 
 ## How models are declared
 
-Models are selected in `env/<name>/config.erag.yaml` through the `inference_models` list. Each entry references a model by its catalog name and assigns it a role:
+Models are selected in `env/<name>/config.chatbot.yaml` through the `inference_models` list. Each entry references a model by its catalog name and assigns it a role:
 
 ```yaml
 inference_models:
@@ -28,10 +28,10 @@ The catalog name is the `name:` field of an entry in `env/<name>/models-rag.yaml
 
 ## Changing models
 
-Edit `env/<name>/config.erag.yaml` and re-run:
+Edit `env/<name>/config.chatbot.yaml` and re-run:
 
 ```bash
-./es_auto_installer.sh install erag --env <name>
+./toolkit_manager.sh install chatbot --env <name>
 ```
 
 The installer automatically:
@@ -96,7 +96,7 @@ Each entry includes CPU/memory sizing, engine, category, and optional per-model 
 
 ### Configuration
 
-1. Set `solution_language` in `env/<name>/config.erag.yaml`:
+1. Set `solution_language` in `env/<name>/config.chatbot.yaml`:
 
    ```yaml
    solution_language: "pl"    # auto | en | pl
@@ -123,7 +123,7 @@ Each entry includes CPU/memory sizing, engine, category, and optional per-model 
 3. Deploy:
 
    ```bash
-   ./es_auto_installer.sh install erag --env <name>
+   ./toolkit_manager.sh install chatbot --env <name>
    ```
 
 4. Re-ingest all documents so they are embedded with the new multilingual model.
@@ -151,7 +151,7 @@ Enable at runtime through the Control Plane Admin Panel under Retriever settings
 METADATA_EXTRACTION_MODE=regex_only
 ```
 
-For `hybrid` or `ner_only` mode, enable NER in `env/<name>/config.erag.yaml`:
+For `hybrid` or `ner_only` mode, enable NER in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 ner:
@@ -200,7 +200,7 @@ Run `./model-manager --help` for the full list of flags and environment variable
 
 | Topic | Link |
 |-------|------|
-| Model catalog structure and runtime settings | [`ext/enterprise.ai-inference/docs/configuration/catalog.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md) |
-| Supported serving runtimes (vLLM, OpenVINO) | [`ext/enterprise.ai-inference/docs/configuration/runtimes.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/runtimes.md) |
-| Performance tuning and sizing | [`../operate/performance.md`](../operate/performance.md) |
-| Pipeline variants and flavours | [`../deploy/pipelines.md`](../deploy/pipelines.md) |
+| Model catalog structure and runtime settings | [`ext/inference-toolkit/docs/configuration/catalog.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/catalog.md) |
+| Supported serving runtimes (vLLM, OpenVINO) | [`ext/inference-toolkit/docs/configuration/runtimes.md`](https://github.com/intel/inference-toolkit/blob/main/docs/configuration/runtimes.md) |
+| Performance tuning and sizing | [`performance.md`](performance.md) |
+| Pipeline variants and flavours | [`../deployment/pipelines.md`](../deployment/pipelines.md) |
