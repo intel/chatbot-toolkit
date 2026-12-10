@@ -69,6 +69,8 @@ from tests.e2e.benchmarks.chatqna.pysweep.properties.llm_model import LlmModel
 LLM_MODEL = "llms.model"
 # GMC appends this ConfigMap's model name after the step config, so it would win over llms.model.
 LEGACY_VLLM_CONFIGMAP = "vllm-config"
+# What the prompt-template microservice sends every request.
+PIPELINE_MESSAGES = [{"role": "system", "content": "context"}, {"role": "user", "content": "question"}]
 
 logger = logging.getLogger(__name__)
 
@@ -275,10 +277,22 @@ def declared_models(config: SweepConfig) -> list[str]:
     return next((values for path, _, values in config.iter_settings() if path == LLM_MODEL), [])
 
 
-def load_tokenizer(model_id: str) -> None:
+def load_tokenizer(model_id: str):
     from transformers import AutoTokenizer
 
-    AutoTokenizer.from_pretrained(model_id)
+    return AutoTokenizer.from_pretrained(model_id)
+
+
+def chat_template_problem(tokenizer, override: str | None) -> str | None:
+    """Why the template vLLM will use rejects the pipeline's system + user messages; None if it renders."""
+    if override and "{" not in override:
+        logger.debug("Chat template %s is a file; not rendered in preflight.", override)
+        return None
+    try:
+        tokenizer.apply_chat_template(PIPELINE_MESSAGES, chat_template=override or None, tokenize=False)
+    except Exception as exc:  # noqa: BLE001
+        return f"its chat template rejects the pipeline's system + user messages ({exc})"
+    return None
 
 
 def legacy_vllm_configmap_exists() -> bool:
@@ -329,9 +343,13 @@ def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manag
             problems.append(f"{name!r}: model-manager cannot render it: {exc}")
         model_id = model_catalog.tokenizer_for(name, catalog)
         try:
-            tokenizer_loader(model_id)
+            tokenizer = tokenizer_loader(model_id)
         except Exception as exc:  # noqa: BLE001
             problems.append(f"{name!r}: cannot load the tokenizer of {model_id} (gated, missing, or no HF_TOKEN?): {exc}")
+            continue
+        template = chat_template_problem(tokenizer, model_catalog.model_entry(name, catalog).get("chat_template"))
+        if template:
+            problems.append(f"{name!r}: {template}; add a chat_template to its catalog entry.")
     if problems:
         raise PreflightError(f"{LLM_MODEL}:\n  - " + "\n  - ".join(problems))
     logger.info("Preflight: %s %s are LLMs model-manager can deploy from %s.", LLM_MODEL, models, catalog)

@@ -463,7 +463,7 @@ In increasing cost order:
 | Check | What it asserts |
 |---|---|
 | `question_file_verify()` | Every declared `client.question_file` (the knob is sweepable, so a config may name several) resolves to a readable file. A stat per corpus. |
-| `llm_model_verify()` | With `llms.model` declared: each name is a `category: llm` entry of the env's `models-rag.yaml` with a `model_id` and a `runtimes.<runtime>.versions` image; `./model-manager deploy <name> --dry-run` renders it; its HuggingFace tokenizer loads (catches gated repos without access); the cluster is CPU, not `best-effort`, and has no legacy `vllm-config` ConfigMap (GMC would let it override the model). All problems are reported together. |
+| `llm_model_verify()` | With `llms.model` declared: each name is a `category: llm` entry of the env's `models-rag.yaml` with a `model_id` and a `runtimes.<runtime>.versions` image; `./model-manager deploy <name> --dry-run` renders it; its HuggingFace tokenizer loads (catches gated repos without access) and the chat template vLLM will use (the catalog's `chat_template`, else the tokenizer's) renders the pipeline's system + user messages (Mistral-7B-Instruct-v0.3's own template rejects a system role, so every request would return 400); the cluster is CPU, not `best-effort`, and has no legacy `vllm-config` ConfigMap (GMC would let it override the model). All problems are reported together. |
 | `metadata_verify()` | With `metadata: true`: the checkout pysweep runs from is a git repository with a commit on a branch (not a detached `HEAD`; a synced copy needs a readable `.git`), and the node serving the model has Node Feature Discovery labels, readable `/proc/cpuinfo` and an SPR or GNR CPU. |
 
 ## Requirements

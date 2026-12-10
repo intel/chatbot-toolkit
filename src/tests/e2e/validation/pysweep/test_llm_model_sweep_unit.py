@@ -44,11 +44,25 @@ def env(tmp_path, monkeypatch):
     return SimpleNamespace(catalog=catalog, build=build, loaded=[])
 
 
-def _verify(config, env, tokenizer_error=None):
+class Tokenizer:
+    def __init__(self, rejects=False):
+        self.rejects = rejects
+        self.templates = []
+
+    def apply_chat_template(self, messages, chat_template=None, tokenize=True):
+        assert [m["role"] for m in messages] == ["system", "user"] and tokenize is False
+        self.templates.append(chat_template)
+        if self.rejects and chat_template is None:
+            raise ValueError("Conversation roles must alternate user/assistant/user/assistant/...")
+        return "rendered"
+
+
+def _verify(config, env, tokenizer_error=None, tokenizer=None):
     def loader(model_id):
         env.loaded.append(model_id)
         if tokenizer_error:
             raise tokenizer_error
+        return tokenizer or Tokenizer()
 
     psb.llm_model_verify(config, tokenizer_loader=loader, manager_cls=Manager)
 
@@ -241,3 +255,24 @@ def test_main_records_the_serving_size_and_fails_on_a_failed_restore(monkeypatch
     runs = json.loads((tmp_path / "out" / "results.json").read_text())["runs"]
     assert [r["settings"]["observed"]["llms"]["model"] for r in runs] == ["llama3-8b-awq", "qwen3-14b"]
     assert runs[0]["settings"]["observed"]["llms"]["serving"] == {"replicas": 1, "cpu": "32"}
+
+
+@allure.feature("pysweep")
+def test_verify_rejects_a_chat_template_without_a_system_role(env):
+    with pytest.raises(psb.PreflightError, match="chat template rejects the pipeline's system"):
+        _verify(_config("qwen3-14b"), env, tokenizer=Tokenizer(rejects=True))
+
+
+@allure.feature("pysweep")
+def test_verify_renders_the_catalogs_chat_template_override(env):
+    env.catalog.write_text(CATALOG.replace(
+        "    model_id: Qwen/Qwen3-14B\n", "    model_id: Qwen/Qwen3-14B\n    chat_template: '{{ messages }}'\n"
+    ))
+    tokenizer = Tokenizer(rejects=True)
+    _verify(_config("qwen3-14b"), env, tokenizer=tokenizer)
+    assert tokenizer.templates == ["{{ messages }}"]
+
+
+@allure.feature("pysweep")
+def test_a_chat_template_file_is_not_rendered():
+    assert psb.chat_template_problem(Tokenizer(rejects=True), "chat-templates/mistral.jinja") is None
