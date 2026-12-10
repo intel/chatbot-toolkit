@@ -7,10 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 > **Status.** This document covers both config planes. The Runtime-API plane
 > (`llms.max_new_tokens`, `retriever.k`, `reranker.top_n`) is implemented. On the
-> K8s-spec plane, `retriever.rbac` (`RetrieverRbac`, through the GMConnector) is
-> implemented; `llms.model` (`LlmModel`: model-manager + `gmc-config`) is **not
-> implemented yet**, and the sections on it describe the design it will follow. Until then the runner only *reads* the served model,
-> to derive the benchmark's tokenizer (`cluster/served_model.py`).
+> K8s-spec plane, `retriever.rbac` (`RetrieverRbac`) and `llms.model` (`LlmModel`:
+> model-manager + the GMConnector) are implemented; both point the pipeline through
+> the `chatqna` GMConnector's step config.
 
 ## Problem
 
@@ -102,13 +101,13 @@ We support **two planes** in the initial version:
 | | **K8s spec plane** | **Runtime API plane** |
 |---|---|---|
 | Example knobs | the served LLM model | reranker `top_n`, retriever `k`, `max_new_tokens` |
-| Where value lives | `gmc-config` ConfigMap (`system` ns), which the GMC operator renders onto the pipeline's workloads | inside the running app |
-| Set mechanism | delegate serving to the `model-manager` CLI, then patch the knob inside `gmc-config` so the operator repoints the pipeline | authenticated HTTP POST to `system_fingerprint/change_arguments` |
-| Client library | `kr8s` (native ConfigMap + workload access), plus a subprocess for `model-manager` | `httpx`/`requests` |
-| Propagation | **async** — the ConfigMap write returns instantly; the operator re-renders and the pods have to be replaced, over minutes to hours | ~synchronous — live once the call returns 200 |
+| Where value lives | the `chatqna` GMConnector's step `internalService.config`, which the GMC operator renders as container env on the pipeline's workloads | inside the running app |
+| Set mechanism | delegate serving to the `model-manager` CLI, then JSON-patch the knob into the GMConnector step so the operator repoints the pipeline | authenticated HTTP POST to `system_fingerprint/change_arguments` |
+| Client library | `kr8s` (GMConnector + workload access), plus a subprocess for `model-manager` | `httpx`/`requests` |
+| Propagation | **async** — the patch returns instantly; the operator re-renders and rolls the pods, over minutes (hours when weights are downloaded) | ~synchronous — live once the call returns 200 |
 | `wait_until_ready` | poll observed state until the property holds the desired value | typically a no-op |
 | `read()` returns | **observed/actual** (the env of the live pods' processes + serving status), **not** the ConfigMap and **not** `.spec` | GET the value back from the API |
-| Drift source | direct edits of the operator's *rendered* output are reverted on its next reconcile — so we don't do them; `gmc-config` is the durable source | value is in-process; lost on pod restart |
+| Drift source | direct edits of the operator's *rendered* output are reverted on its next reconcile — so we don't do them; the GMConnector is the durable source | value is in-process; lost on pod restart |
 | Auth | kubeconfig | Keycloak user access token |
 
 **The set/verify split is the crux of the design.** Setting a K8s knob returns
@@ -120,11 +119,12 @@ verification.
 
 **Why not patch the pipeline's workloads directly?** They are **GMC-owned**: the
 operator `Update`s them from the `gmc-config` templates on every reconcile, and it
-reconciles on *any* ConfigMap change in the namespaces it watches. A direct
-`kr8s`/`kubectl` patch — of the workload, or of a ConfigMap the operator renders —
-is therefore reverted, the classic silent mid-sweep rollback. `gmc-config` is the
-value GMC itself reads, so writing it is durable, and the write is itself the
-reconcile trigger. See the K8s-plane source-of-truth decision below.
+reconciles on *any* ConfigMap change in the namespaces it watches (including a
+cache resync about every 10 h). A direct `kr8s`/`kubectl` patch — of the workload,
+or of a ConfigMap the operator renders — is therefore reverted, the classic silent
+mid-sweep rollback. The GMConnector is the graph GMC renders from, so a key in a
+step's config survives every re-render, and the patch is itself the reconcile
+trigger. See the K8s-plane source-of-truth decision below.
 
 **And why not create the serving workloads either?** Getting a model served is not
 one field: it is an `LLMInferenceService`, a weight download, CPU/NUMA and balloon
@@ -235,17 +235,15 @@ checked) up front, not discovered mid-sweep.
   `/root/.kube/igklab_perf_pdt_bench_gnr_kube.config`.)
 - **RBAC / permissions required.** The service account or user the kubeconfig
   points at must be able to:
-  - `get`/`patch` the `gmc-config` ConfigMap in the `system` namespace (the
-    K8s-plane setter),
-  - `get`/`list` ConfigMaps in the pipeline namespace (`chatqna`) — to see what the
-    operator *rendered*, the middle of the property's three states,
-  - `get`/`list`/`watch` Deployments and Pods in `chatqna`, **`create` on
-    `pods/exec`** there (the observed model is read out of the running containers'
-    environment, which is the only place it is observable), and **`delete` Pods**
-    there — the rendered ConfigMap is consumed via `envFrom` with no checksum
-    annotation, so nothing rolls on its own,
+  - `get`/`patch` the `chatqna` GMConnector (`gmc.erag.intel.com`) in `chatqna`
+    (the K8s-plane setter),
+  - `get` ConfigMaps in `chatqna` — the preflight checks there is no legacy
+    `vllm-config`, whose model name GMC would put after (and so over) ours,
+  - `get`/`list` Deployments and Pods in `chatqna` and **`create` on `pods/exec`**
+    there (the observed values are read out of the running containers'
+    environment, which is the only place they are observable),
   - `get`/`list` `llminferenceservices` in `llm-inference` — to confirm the model
-    the pipeline names is actually being served and Ready,
+    the pipeline names is actually being served and Ready, and to read its size,
   - `get` Secrets in the `keycloak` namespace (Keycloak credentials — see below).
 
   Two notes on grants the earlier plan expected and that are **not** needed:
@@ -295,7 +293,7 @@ checked) up front, not discovered mid-sweep.
 | Need | Used by | How obtained |
 |---|---|---|
 | kubeconfig + cluster reachability | K8s-plane `read`/`apply`/`converge` | `KUBECONFIG` / config / default path |
-| RBAC on `gmc-config`, `gmc-controller`, workloads, pods, secrets | K8s-plane setters & getters, token provider | cluster RBAC on the kubeconfig identity |
+| RBAC on the GMConnector, workloads, pods, secrets (plus whatever `model-manager` needs) | K8s-plane setters & getters, token provider | cluster RBAC on the kubeconfig identity |
 | Keycloak user access token | Runtime-API `read`/`apply` | token provider (refactored from existing scripts) |
 | Port-forward to pod/service | reading pod-local APIs with no ingress | `kr8s` port-forward, on demand |
 | `no_proxy` for the ERAG domain | all HTTP calls | env, set by the token/secrets step |
@@ -394,56 +392,56 @@ so the directory survives being copied off the benchmark host.
       already idempotent (`kubectl diff --server-side`), which is exactly the
       contract a `Property.apply` needs, and its `--dry-run` is side-effect free,
       which is what lets both an e2e test and a preflight exercise the real code
-      path without touching the deployment. `properties/sub/model_manager.py` is a
+      path without touching the deployment. `cluster/model_manager.py` is a
       deliberately thin wrapper: the single place that knows where the executable
       lives and how its arguments are spelled, so a CLI change is a one-file fix
       with unit tests that pin the argv.
         - Trade-off accepted: a subprocess in an otherwise all-`kr8s` design, and
           errors that arrive as text rather than as typed API failures. Owning a
           second implementation of model serving is the worse trade.
-    - **Pointing the pipeline: `gmc-config` (Option B, decided).** The pipeline's
-      workloads are GMC-owned, so direct patches (Option A) are reverted by the
-      operator, and a full helm re-render per combination (Option C) is too heavy and
-      isn't a `kr8s` operation. Option B patches the knob *inside the `gmc-config`
-      ConfigMap* (the value GMC actually reads), which is durable and `kr8s`-native.
-        - `apply()` = edit the knob inside the relevant `gmc-config` key, then write
-          the ConfigMap back. **No `gmc-controller` restart** — the operator's
-          `configMapFilter` returns `true` for any ConfigMap change in the
-          namespaces it watches, so the write is itself the reconcile trigger
-          (verified live: the patch logs a `----RECONCILE REQUEST----` for
-          `gmc-config`/`system` and runs all ten reconcile steps).
-        - **Line-precise text edits, not a YAML round-trip.** The earlier plan said
-          "parse the embedded YAML properly, not `sed`". Implementation reversed
-          that: each `gmc-config` value is a rendered manifest that the operator
-          `Update`s onto the whole pipeline, and a parse/re-emit reformats it
-          wholesale. `properties/sub/llm_usvc_manifest.py` instead anchors on a
-          regex that must match **exactly once** and raises rather than editing when
-          it doesn't — bounded blast radius, byte-exact round-trip, both asserted
-          against a verbatim copy of the real manifest. That manifest contains
-          `LLM_MODEL_NAME` in two roles (the ConfigMap entry, and shell references
-          in the init container's probe script), so "exactly once" is load-bearing:
-          a looser anchor would break the readiness gate of every LLM pod.
+    - **Pointing the pipeline: the GMConnector step config (decided).** The
+      pipeline's workloads are GMC-owned, so direct patches are reverted by the
+      operator, and a full helm re-render per combination is too heavy and isn't a
+      `kr8s` operation. GMC renders every key of a step's
+      `internalService.config` as a container env var on that step's workload
+      (both the app container and its init containers), and `env` wins over the
+      `envFrom: llm-usvc-config` the install put `LLM_MODEL_NAME` in. So `apply()`
+      JSON-patches `LLM_MODEL_NAME` into the `chatqna` GMConnector's `Llm` step:
+      durable across every re-render, `kr8s`-native, and the same mechanism as
+      `retriever.rbac`. Removing the key restores the installed value.
+        - This replaces the earlier plan of a line-precise regex edit of the
+          llm-usvc manifest inside `gmc-config`: that needed a byte-exact anchor
+          in a rendered manifest and an explicit pod deletion, because a
+          ConfigMap change without a checksum annotation rolled nothing. The env
+          change is part of the pod template, so the Deployment rolls itself
+          (GMC also stamps a config-hash annotation on pod templates now).
+        - One catch, checked in preflight: for the `Llm` step GMC also appends
+          `LLM_MODEL_NAME` from a legacy `vllm-config` ConfigMap, after the step
+          config, so that one would win. Current deployments have none.
+    - **Making room: undeploy the other LLMs first.** The install sizes the LLM to
+      the whole CPU budget (on GNR, 4 replicas × 24 cores), so a second LLM does
+      not fit beside it. `apply()` undeploys every deployed catalog LLM other than
+      the desired one (embedding and reranker models stay), then deploys.
+    - **Sizing: the catalog's (decided).** `model-manager deploy` runs without
+      `--cpu/--memory/--replicas`, so each model gets its own catalog entry's
+      size; the install's replica calculator is not rerun. Because that differs
+      per model, every run records `settings.observed.llms.serving`. The sweep
+      restores the original model with the size it had (read from its
+      `LLMInferenceService`) and puts the GMConnector key back as it was, also
+      when the sweep fails.
     - **The ordering between the two halves is not free.** The model must be
       answering on the gateway *before* the pipeline is repointed, because the
       replacement pods' init container refuses to become Ready until it is. So
-      `apply()` is: deploy, then patch `gmc-config`, then wait for the operator to
-      render it, then delete the pods. The unit tests assert that order explicitly
-      rather than trusting it to stay incidental.
-    - **A ConfigMap change is not always a rollout.** The LLM microservice consumes
-      the rendered ConfigMap through `envFrom` with no checksum annotation, so the
-      operator's update leaves the pod template byte-identical and Kubernetes starts
-      nothing; `envFrom` is resolved once at container start, so the running
-      processes would keep the old model indefinitely. Hence the explicit pod
-      deletion — a step that reads like a workaround and is actually the mechanism.
-    - **Three states, not two.** *declared* (`gmc-config`) → *rendered*
-      (`llm-usvc-config`) → *observed* (the pods' env). `read()`/`is_satisfied()`
-      return the last, never the ConfigMap (which is *intended*, not *observed*).
-      `declared()` exposes the first separately — `apply` needs it for idempotence,
-      since mid-rollout the pods still serve the old value and an observed-state
-      check alone would redeploy and restart the rollout on every retry.
-    - Trade-off accepted: a swap is slow — a weight download plus a pipeline
-      restart, so `wait_until_ready` budgets **3h** — acceptable because K8s knobs
-      are the sweep's **outer** loop and change rarely.
+      `apply()` is: undeploy the others, deploy (`--wait`), then patch the
+      GMConnector; `wait_until_ready()` waits for the `llm-usvc` rollout. The unit
+      tests assert that order explicitly rather than trusting it to stay
+      incidental.
+    - **Two states, not three.** *declared* (the GMConnector, `declared()`) →
+      *observed* (the pods' env plus a Ready `LLMInferenceService`, `read()`).
+      `read()`/`is_satisfied()` return the latter, never the spec.
+    - Trade-off accepted: a swap is slow — possibly a weight download plus a
+      pipeline restart, so the deploy waits up to **3h** — acceptable because K8s
+      knobs are the sweep's **outer** loop and change rarely.
 - **Kubernetes client: `kr8s`.** All K8s reads/patches go through `kr8s` objects
   rather than shelling out to `kubectl`, keeping the "everything is a Python
   object" model. Helm is deliberately avoided in the per-combination path.
@@ -464,10 +462,12 @@ so the directory survives being copied off the benchmark host.
 | Risk | Mitigation |
 |---|---|
 | Convergence timing — spec set ≠ system ready | Split set / converged; getters read observed; explicit `wait_until_ready` |
-| GMC operator reverts direct workload patches mid-sweep | Never patch the workload or the operator's rendered output; drive `gmc-config` (Option B), the value GMC reads |
+| GMC operator reverts direct workload patches mid-sweep | Never patch the workload or the operator's rendered output; patch the GMConnector step config, which GMC renders from |
 | Combinatorial explosion of the sweep | Explicit combination strategy; expensive plane = outer loop, free client knobs = inner loop |
 | A model swap that reimplements serving drifts from how the cluster was actually built | Delegate the deploy to the deployment team's `model-manager` CLI; pysweep owns only the pipeline's pointer to it, and observes the result |
-| A ConfigMap update that starts no rollout leaves pods on the old value while every state pysweep can cheaply read says converged | `read()` execs into the containers for their effective env; `apply()` deletes the pods once the operator has rendered |
+| Pods still on the old value while every state pysweep can cheaply read says converged | `read()` execs into the containers for their effective env, and `wait_until_ready()` waits for the rollout to finish first |
+| A swept model whose tokenizer, image or manifest is unavailable fails hours into the sweep | `llm_model_verify()` loads each tokenizer, checks the catalog's runtime image and runs `model-manager deploy --dry-run` before anything is applied |
+| The sweep leaves the cluster on the last swept model | The original model and size are restored in a `finally`; a failed restore exits non-zero and logs the manual commands |
 | Load parameters known only from the shell history of whoever ran it | Client knobs are **required** in the sweep config, logged per run, and a conflicting `--` flag is refused |
 | Cross-property constraints (e.g. `TP_SIZE` divides device count; thread bind fits CPU limit) | Whole-combination `validate()` before apply |
 | Token counts measured with a tokenizer that is not the served model's, making tokens/s incomparable | `-m` is not configurable at all: derived per combination from the **observed** served model (`LlmModel.read()`, mapped to a tokenizer repo id through model-manager's catalog), so it cannot drift from what is loaded; declaring it or passing it after `--` is refused, and an unreadable model aborts the sweep |
@@ -491,7 +491,7 @@ on the next pod start. This is a likely third plane, deferred for now.
 | `prepare_change_retriever.sh` (`k`) | Runtime API | `RetrieverK` — **implemented** (`retriever.k`) |
 | `prepare_change_max_tokens.sh` (`max_new_tokens`) | Runtime API | `MaxNewTokens` — **implemented** (`llms.max_new_tokens`) |
 | — (retriever `VECTOR_DB_RBAC`, set by `edp_rbac_enabled` at install) | K8s spec | `RetrieverRbac` — **implemented** (`retriever.rbac`), via the GMConnector's retriever step config |
-| `switch_llm_model.sh` (the served model) | K8s spec | `LlmModel` — **designed, not implemented** (`llms.model`), via `model-manager` + `gmc-config` |
+| `switch_llm_model.sh` (the served model) | K8s spec | `LlmModel` — **implemented** (`llms.model`), via `model-manager` + the GMConnector's `Llm` step config |
 | `run.bash` model-server replicas / CPU / memory reads | K8s spec | Not ported: these are now per-model facts in model-manager's catalog, so a sweep dimension over them would fight the tool that owns them. Sweep `llms.model` instead. |
 | `load_secrets.bash` + `generate_uat_to_file.sh` | — | Bearer file minted by the runner, re-minted per run (`pysweep_bench.provision_benchmark_target`) |
 
@@ -499,8 +499,8 @@ on the next pod start. This is a likely third plane, deferred for now.
 
 - [x] Decide combination strategy — **`product`** (cartesian product of all
       list-valued properties; single-valued properties are fixed).
-- [x] Decide K8s-plane source of truth — **`gmc-config` ConfigMap (Option B)**,
-      driven via `kr8s`; observed reads from the live workload/pod status.
+- [x] Decide K8s-plane source of truth — **the `chatqna` GMConnector's step
+      config**, driven via `kr8s`; observed reads from the live workload/pod status.
 - [x] Confirm whether the runtime API exposes a **read/GET** for each knob —
       **yes**: `GET system_fingerprint/config?params_key=<component>` returns
       `{"values": {...}}` with the component's current arguments. Both runtime-API

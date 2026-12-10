@@ -23,12 +23,14 @@ environment gotchas.
 | `results.py` | Run records, `results.json` and the summary CSV. |
 | `client_args.py` | Adapter mirroring `benchmark.py`'s CLI options as sweep knobs. Not properties — no plane, nothing to apply or read back; see below. |
 | `pre_bench/` | Done once before the first run: `run_pre_bench()` in `__init__.py`, and `seed.py`, which loads the vector DB through EDP up to `pre_bench.edp.vector_db.num_vectors`. |
-| `properties/` | Deployment knobs: `base.py` (the `Property` interface and `Plane` enum) and one module per knob: `max_tokens.py` (`MaxNewTokens`, LLM `max_new_tokens`), `retriever_k.py` (`RetrieverK`, the retriever's `k`) and `reranker_top_n.py` (`RerankerTopN`, how many reranked documents reach the prompt) on the Runtime-API plane, and `retriever_rbac.py` (`RetrieverRbac`, the retriever's per-user bucket filter) on the K8s-spec plane. |
+| `properties/` | Deployment knobs: `base.py` (the `Property` interface and `Plane` enum) and one module per knob: `max_tokens.py` (`MaxNewTokens`, LLM `max_new_tokens`), `retriever_k.py` (`RetrieverK`, the retriever's `k`) and `reranker_top_n.py` (`RerankerTopN`, how many reranked documents reach the prompt) on the Runtime-API plane, and `retriever_rbac.py` (`RetrieverRbac`, the retriever's per-user bucket filter) and `llm_model.py` (`LlmModel`, the served LLM) on the K8s-spec plane. |
 | `cluster/auth.py` | `KubernetesAccess` (side-effect-free RBAC preflight via `SelfSubjectAccessReview`), `load_build_config()` (the installed environment's config), `keycloak_helper()` (the maintained `KeycloakHelper`, for user tokens) and `client_token_lifespan()` (a sweep-long access-token lifespan for the UI client, restored afterwards). |
 | `cluster/fingerprint.py` | `system_fingerprint` client. `HelperFingerprintClient` adapts the suite's `FingerprintApiHelper`; `PortForwardTransport` / `IngressTransport` cover deployments the helper can't reach. |
 | `cluster/served_model.py` | `ServedModel`: reads the model the pipeline is **observed** to generate with, out of the running `llm-usvc` pods. Not a knob — the runner uses it to pick the benchmark's tokenizer. |
 | `cluster/vector_db.py` | Reads the vector DB's state from EDP (ingested vectors, files in progress); every run records the observed count as `settings.observed.edp.vector_db.num_vectors`. |
 | `cluster/model_catalog.py` | Reader for the model-manager catalog (`models-rag.yaml` / `models.yaml`): maps a served model name to the HuggingFace repo id the benchmark's tokenizer needs. |
+| `cluster/model_manager.py` | Thin wrapper over the ai-solutions `./model-manager` CLI (`deploy` / `--dry-run` / `undeploy`), run against the env's `models-rag.yaml` the way `app_inference_models` runs it. |
+| `cluster/gmconnector.py` | The `GMConnector` binding and JSON patches of a step's `internalService.config`, which GMC turns into container env vars. |
 | `provenance/` | The results' `metadata`: `collect_metadata()` in `__init__.py`, `commit_info.py` (the checked-out commit) and `hardware.py` (the CPU, memory and OS of the node serving the model; SPR or GNR only). |
 | `provenance/paths.py` | Where the installed environment's files are looked for (deploy root derived from the checkout's location). |
 | `configs/sweep.yaml` | Sweep config (`--sweep`): what to vary. Keys are described in [`configs/README.md`](./configs/README.md). |
@@ -59,6 +61,7 @@ A sweep is declared in YAML and validated by `config.load_config()`:
 
 ```yaml
 llms:                                      # DEPLOYMENT knobs: optional, outer loop
+  model: [llama3-8b-awq, qwen3-14b-awq]    # catalog names; each one is a redeploy
   max_new_tokens: [128, 256, 512]          # a list -> one product dimension
 
 retriever:
@@ -163,6 +166,37 @@ since the deployment is held still throughout it. Declaring `client.tokenizer` i
 an unknown-key error, and `-m` after `--` is refused. If the served model cannot be
 read, or cannot be mapped to a repo id, the sweep aborts rather than falling back
 to `benchmark.py`'s default (an embedding model's tokenizer).
+
+### `llms.model` — sweeping the served LLM
+
+`llms.model` takes **catalog names** from the deployment's own catalog,
+`env/<env>/models-rag.yaml` (the copy of `deployment/models.yaml` that
+`app_inference_models` seeded at install time and deploys from; override with
+`PYSWEEP_MODEL_CATALOG`). Only `category: llm` entries are accepted; a
+HuggingFace repo id is rejected when the config loads.
+
+Per model, `LlmModel.apply()`:
+
+1. undeploys every other catalog LLM that is deployed (the LLM holds the CPU
+   budget, so two do not fit side by side; embedding and reranker models stay);
+2. runs `./model-manager deploy <name> --label erag.intel.com/managed-by=app_inference_models --wait`
+   with **no sizing flags**, so the model gets its catalog `cpu`, `memory` and
+   `replicas` (the install's replica calculator is not rerun);
+3. sets `LLM_MODEL_NAME` in the GMConnector's `Llm` step config, which GMC turns
+   into a container env var that overrides `llm-usvc-config`, and rolls
+   `llm-usvc`. Its init container probes the model, so the pods only become
+   Ready once the gateway serves it.
+
+Every run of a swept model records `settings.observed.llms.serving` (replicas,
+cpu, memory, image), because the sizing differs per model.
+
+After the sweep, also when it fails, the original model is redeployed with the
+sizing it had before (read from its `LLMInferenceService`) and the GMConnector
+key is put back as it was. A failed restore is logged with the commands to do it
+by hand and makes the sweep exit non-zero.
+
+Not supported: GPU accelerators and `kubernetes_cpu_policy: best-effort` (the
+install pins vLLM's OpenMP threads per role there). The preflight refuses both.
 
 ## Iteration order
 
@@ -429,6 +463,7 @@ In increasing cost order:
 | Check | What it asserts |
 |---|---|
 | `question_file_verify()` | Every declared `client.question_file` (the knob is sweepable, so a config may name several) resolves to a readable file. A stat per corpus. |
+| `llm_model_verify()` | With `llms.model` declared: each name is a `category: llm` entry of the env's `models-rag.yaml` with a `model_id` and a `runtimes.<runtime>.versions` image; `./model-manager deploy <name> --dry-run` renders it; its HuggingFace tokenizer loads (catches gated repos without access); the cluster is CPU, not `best-effort`, and has no legacy `vllm-config` ConfigMap (GMC would let it override the model). All problems are reported together. |
 | `metadata_verify()` | With `metadata: true`: the checkout pysweep runs from is a git repository with a commit on a branch (not a detached `HEAD`; a synced copy needs a readable `.git`), and the node serving the model has Node Feature Discovery labels, readable `/proc/cpuinfo` and an SPR or GNR CPU. |
 
 ## Requirements

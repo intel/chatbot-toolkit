@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,6 +42,12 @@ from tests.e2e.benchmarks.chatqna.pysweep.config import (
     load_run_config,
 )
 from tests.e2e.benchmarks.chatqna.pysweep.cluster import model_catalog
+from tests.e2e.benchmarks.chatqna.pysweep.cluster.model_manager import (
+    OWNER_LABEL,
+    ModelManager,
+    ModelManagerError,
+    Sizing,
+)
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.vector_db import edp_client, edp_enabled, observed_settings
 from tests.e2e.benchmarks.chatqna.pysweep.pre_bench import NUM_VECTORS, run_pre_bench, seed
 from tests.e2e.benchmarks.chatqna.pysweep.provenance import MetadataError, collect_metadata
@@ -57,6 +64,11 @@ from tests.e2e.benchmarks.chatqna.pysweep.cluster.fingerprint import (
     default_transport,
 )
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_model import ServedModel
+from tests.e2e.benchmarks.chatqna.pysweep.properties.llm_model import LlmModel
+
+LLM_MODEL = "llms.model"
+# GMC appends this ConfigMap's model name after the step config, so it would win over llms.model.
+LEGACY_VLLM_CONFIGMAP = "vllm-config"
 
 logger = logging.getLogger(__name__)
 
@@ -259,11 +271,141 @@ def pre_bench_verify(config: SweepConfig) -> None:
                 raise PreflightError(f"pre_bench.{NUM_VECTORS} needs {path}, which does not exist.")
 
 
+def declared_models(config: SweepConfig) -> list[str]:
+    return next((values for path, _, values in config.iter_settings() if path == LLM_MODEL), [])
+
+
+def load_tokenizer(model_id: str) -> None:
+    from transformers import AutoTokenizer
+
+    AutoTokenizer.from_pretrained(model_id)
+
+
+def legacy_vllm_configmap_exists() -> bool:
+    import kr8s
+
+    from tests.e2e.validation.constants import CHATQNA_NAMESPACE
+
+    try:
+        kr8s.objects.ConfigMap.get(LEGACY_VLLM_CONFIGMAP, namespace=CHATQNA_NAMESPACE)
+    except kr8s.NotFoundError:
+        return False
+    return True
+
+
+def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manager_cls=ModelManager) -> None:
+    """Raise PreflightError unless every declared llms.model is an LLM model-manager can deploy here."""
+    models = declared_models(config)
+    if not models:
+        return
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster.auth import load_build_config
+
+    try:
+        catalog = model_catalog.deploy_catalog_path()
+    except model_catalog.CatalogError as exc:
+        raise PreflightError(f"{LLM_MODEL}: {exc}") from exc
+    build = load_build_config()
+    problems = []
+    accelerator = build.get("kubernetes_accelerator") or "cpu"
+    if accelerator != "cpu":
+        problems.append(f"kubernetes_accelerator is {accelerator!r}; swapping models is supported on CPU only.")
+    cpu_policy = build.get("kubernetes_cpu_policy")
+    if cpu_policy == "best-effort":
+        problems.append(
+            "kubernetes_cpu_policy is 'best-effort', where app_inference_models pins vLLM's OpenMP threads "
+            "per role; pysweep does not reproduce that pinning."
+        )
+    if legacy_vllm_configmap_exists():
+        problems.append(f"ConfigMap {LEGACY_VLLM_CONFIGMAP} exists in the pipeline namespace and would override the model.")
+    manager = manager_cls(catalog, cpu_policy=cpu_policy)
+    for name in models:
+        entry_problems = model_catalog.llm_problems(name, catalog)
+        problems += entry_problems
+        if entry_problems:
+            continue
+        try:
+            manager.dry_run(name)
+        except ModelManagerError as exc:
+            problems.append(f"{name!r}: model-manager cannot render it: {exc}")
+        model_id = model_catalog.tokenizer_for(name, catalog)
+        try:
+            tokenizer_loader(model_id)
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"{name!r}: cannot load the tokenizer of {model_id} (gated, missing, or no HF_TOKEN?): {exc}")
+    if problems:
+        raise PreflightError(f"{LLM_MODEL}:\n  - " + "\n  - ".join(problems))
+    logger.info("Preflight: %s %s are LLMs model-manager can deploy from %s.", LLM_MODEL, models, catalog)
+
+
 def preflight_check(config: SweepConfig, metadata: bool = True) -> dict | None:
     """Run every preflight check; return the results' metadata, if collected."""
     question_file_verify(config)
     pre_bench_verify(config)
+    llm_model_verify(config)
     return metadata_verify(metadata)
+
+
+class LlmModelRestore:
+    """Remembers the pipeline's LLM before a sweep that swaps it, and puts it back afterwards."""
+
+    def __init__(self, prop: LlmModel):
+        self.prop = prop
+        self.model = prop.read()
+        serving = prop.served.serving(self.model)
+        self.sizing = Sizing(cpu=serving["cpu"], memory=serving["memory"], replicas=serving["replicas"])
+        self.declared = prop.declared()
+        logger.info(
+            "The sweep swaps the LLM; %s (%s) is restored afterwards.", self.model, " ".join(self.sizing.argv())
+        )
+
+    def restore(self) -> bool:
+        try:
+            self.prop.serve(self.model, self.sizing)
+            self.prop.declare(self.declared)
+            self.prop.wait_until_ready(self.model)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "Could not restore the pipeline's LLM: %s. To do it by hand: ./model-manager deploy %s %s --label %s "
+                "--wait, then %s LLM_MODEL_NAME in the GMConnector's Llm step.",
+                exc, self.model, " ".join(self.sizing.argv()), OWNER_LABEL,
+                f"set it to {self.declared!r}" if self.declared else "remove",
+            )
+            return False
+        logger.info("Restored the pipeline's LLM to %s.", self.model)
+        return True
+
+
+@dataclass
+class RestoreOutcome:
+    ok: bool = True
+
+
+@contextmanager
+def llm_model_restored(config: SweepConfig, prop_factory=LlmModel):
+    """Yield a RestoreOutcome whose ``ok`` turns False if restoring the original LLM fails."""
+    holder = RestoreOutcome()
+    if not declared_models(config):
+        yield holder
+        return
+    try:
+        restore = LlmModelRestore(prop_factory())
+    except (PropertyReadError, PropertyApplyError) as exc:
+        raise SweepError(f"{LLM_MODEL}: cannot record the model to restore after the sweep: {exc}") from exc
+    try:
+        yield holder
+    finally:
+        holder.ok = restore.restore()
+
+
+def serving_snapshot(snapshot: dict) -> dict:
+    """The swept model's serving size and image, as observed llms.serving.* settings."""
+    if LLM_MODEL not in snapshot:
+        return {}
+    try:
+        serving = ServedModel().serving(snapshot[LLM_MODEL])
+    except PropertyReadError as exc:
+        raise SweepError(f"{LLM_MODEL}: {exc}") from exc
+    return {f"llms.serving.{key}": value for key, value in serving.items()}
 
 
 def chatqna_url() -> str:
@@ -517,7 +659,8 @@ def main(argv=None):
         len(deployment_combinations), len(client_combinations), total,
     )
     overall_error = 0
-    with provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv:
+    with llm_model_restored(config) as restore, \
+            provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv:
         for index, combination in enumerate(deployment_combinations, start=1):
             desired = {s.path: s.value for s in combination}
             logger.info(
@@ -526,6 +669,7 @@ def main(argv=None):
             )
 
             snapshot = apply_combination(combination, fingerprint_client)
+            snapshot.update(serving_snapshot(snapshot))
             logger.info(
                 "Observed configuration under test:\n%s", format_settings_yaml(snapshot)
             )
@@ -575,7 +719,7 @@ def main(argv=None):
     logger.info(
         "Sweep results (%d run(s)) written to %s", len(sweep_results.runs), sweep_results.write()
     )
-    return overall_error
+    return overall_error or (0 if restore.ok else 1)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,10 @@ logger = logging.getLogger(__name__)
 
 # MM_CONFIG is what the ai-solutions ./model-manager wrapper exports.
 CATALOG_ENV_VARS = ("PYSWEEP_MODEL_CATALOG", "MM_CONFIG")
+DEPLOY_CATALOG_ENV_VAR = "PYSWEEP_MODEL_CATALOG"
+# The copy app_inference_models seeds from deployment/models.yaml and deploys from.
+DEPLOY_CATALOG_NAME = "models-rag.yaml"
+LLM_CATEGORY = "llm"
 
 CATALOG_FALLBACKS = (
     *(
@@ -51,9 +55,25 @@ def catalog_path() -> Path:
     )
 
 
-def load_catalog(path: str | Path | None = None) -> dict[str, dict]:
-    """Return ``{name: entry}`` for every model in the catalog."""
-    resolved = Path(path) if path is not None else catalog_path()
+def deploy_catalog_path() -> Path:
+    """The catalog the deployment's models come from: the env's ``models-rag.yaml``."""
+    configured = os.getenv(DEPLOY_CATALOG_ENV_VAR)
+    if configured:
+        path = Path(configured)
+        if not is_file(path):
+            raise CatalogError(f"{DEPLOY_CATALOG_ENV_VAR}={configured!r} does not point at a readable file.")
+        return path
+    candidates = [root / "env" / "local" / DEPLOY_CATALOG_NAME for root in deploy_roots()]
+    for path in candidates:
+        if is_file(path):
+            return path
+    raise CatalogError(
+        f"Cannot find the deployment's model catalog; tried {[str(p) for p in candidates]}. "
+        f"Set {DEPLOY_CATALOG_ENV_VAR} to the {DEPLOY_CATALOG_NAME} the deployment was installed with."
+    )
+
+
+def _read_catalog(resolved: Path) -> dict:
     try:
         raw = yaml.safe_load(resolved.read_text())
     except OSError as exc:
@@ -66,6 +86,13 @@ def load_catalog(path: str | Path | None = None) -> dict[str, dict]:
             f"Model catalog '{resolved}' must be a mapping at the top level, "
             f"got {type(raw).__name__}."
         )
+    return raw
+
+
+def load_catalog(path: str | Path | None = None) -> dict[str, dict]:
+    """Return ``{name: entry}`` for every model in the catalog."""
+    resolved = Path(path) if path is not None else catalog_path()
+    raw = _read_catalog(resolved)
     models = raw.get("models") or []
     if not isinstance(models, list):
         raise CatalogError(
@@ -112,3 +139,39 @@ def tokenizer_for(name: str, path: str | Path | None = None) -> str:
             "HuggingFace tokenizer cannot be determined."
         )
     return str(model_id)
+
+
+def llm_problems(name: str, path: str | Path) -> list[str]:
+    """Why ``name`` cannot be swept as the pipeline's LLM from this catalog; empty when it can."""
+    raw = _read_catalog(Path(path))
+    catalog = load_catalog(path)
+    if name not in catalog:
+        return [f"{name!r} is not in {path}; allowed LLMs: {sorted(llm_names(path))}."]
+    entry = catalog[name]
+    problems = []
+    category = _category(raw, entry)
+    if category != LLM_CATEGORY:
+        problems.append(f"{name!r} is a {category or 'category-less'} model in {path}, not an {LLM_CATEGORY}.")
+    if not entry.get("model_id"):
+        problems.append(f"{name!r} has no model_id in {path}, so its tokenizer is unknown.")
+    defaults = raw.get("defaults") or {}
+    runtime = entry.get("runtime") or defaults.get("runtime")
+    runtimes = raw.get("runtimes") or {}
+    if runtime not in runtimes:
+        problems.append(f"{name!r} uses runtime {runtime!r}, which {path} does not declare.")
+        return problems
+    version = entry.get("server_version") or runtimes[runtime].get("default_version")
+    image = ((runtimes[runtime].get("versions") or {}).get(str(version)) or {}).get("image")
+    if not image:
+        problems.append(f"{name!r} needs {runtime} {version}, which has no image under runtimes.{runtime}.versions.")
+    return problems
+
+
+def _category(raw: dict, entry: dict) -> str | None:
+    return entry.get("category") or (raw.get("defaults") or {}).get("category")
+
+
+def llm_names(path: str | Path) -> set[str]:
+    """Catalog names of every LLM in the catalog at ``path``."""
+    raw = _read_catalog(Path(path))
+    return {name for name, entry in load_catalog(path).items() if _category(raw, entry) == LLM_CATEGORY}
