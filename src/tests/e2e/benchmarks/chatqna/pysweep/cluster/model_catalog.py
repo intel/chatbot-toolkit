@@ -175,3 +175,19 @@ def llm_names(path: str | Path) -> set[str]:
     """Catalog names of every LLM in the catalog at ``path``."""
     raw = _read_catalog(Path(path))
     return {name for name, entry in load_catalog(path).items() if _category(raw, entry) == LLM_CATEGORY}
+
+
+def catalog_sizing(name: str, path: str | Path) -> dict:
+    """``{cpu, memory, replicas}`` model-manager deploys ``name`` with when given no sizing flags."""
+    raw = _read_catalog(Path(path))
+    entry = model_entry(name, path)
+    defaults = raw.get("defaults") or {}
+    runtime = entry.get("runtime") or defaults.get("runtime")
+    categories = ((raw.get("runtimes") or {}).get(runtime) or {}).get("categories") or {}
+    category_defaults = (categories.get(_category(raw, entry)) or {}).get("defaults") or {}
+    cpu = entry.get("cpu", category_defaults.get("cpu"))
+    return {
+        "cpu": None if cpu is None else str(cpu),
+        "memory": entry.get("memory", category_defaults.get("memory")),
+        "replicas": int(entry.get("replicas", defaults.get("replicas", 1))),
+    }
