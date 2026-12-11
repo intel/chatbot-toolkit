@@ -92,8 +92,8 @@ class ServedModel:
             for cond in conditions
         )
 
-    def read(self) -> str:
-        """Return the model all live replicas agree on, raising unless it is Ready."""
+    def pointed(self) -> str:
+        """Return the model all live replicas are configured with, Ready or not."""
         observed = {pod.name: self._pod_model(pod) for pod in self._pipeline_pods()}
 
         distinct = set(observed.values())
@@ -103,12 +103,43 @@ class ServedModel:
                 f"in progress): {observed}"
             )
         model = distinct.pop()
+        logger.debug("Observed pipeline model %r across %d replica(s).", model, len(observed))
+        return model
 
+    def read(self) -> str:
+        """Return the model all live replicas agree on, raising unless it is Ready."""
+        model = self.pointed()
         if not self._model_ready(model):
             raise PropertyReadError(
                 f"The pipeline points at model {model!r} but no Ready "
                 f"LLMInferenceService of that name exists in "
                 f"ns/{self.inference_namespace}; nothing is serving it."
             )
-        logger.debug("Observed pipeline model %r across %d replica(s).", model, len(observed))
         return model
+
+    def deployed(self) -> list[str]:
+        """Names of every LLMInferenceService in the inference namespace."""
+        try:
+            return sorted(svc.name for svc in LLMInferenceService.list(namespace=self.inference_namespace))
+        except Exception as exc:  # noqa: BLE001
+            raise PropertyReadError(
+                f"Cannot list LLMInferenceServices in ns/{self.inference_namespace}: {exc}"
+            ) from exc
+
+    def serving(self, model: str) -> dict:
+        """``{replicas, cpu, memory, image}`` of the LLMInferenceService serving ``model``."""
+        try:
+            raw = LLMInferenceService.get(model, namespace=self.inference_namespace).raw
+        except Exception as exc:  # noqa: BLE001
+            raise PropertyReadError(
+                f"Cannot read LLMInferenceService {model!r} in ns/{self.inference_namespace}: {exc}"
+            ) from exc
+        spec = raw.get("spec") or {}
+        containers = (spec.get("template") or {}).get("containers") or [{}]
+        requests = (containers[0].get("resources") or {}).get("requests") or {}
+        return {
+            "replicas": spec.get("replicas", 1),
+            "cpu": str(requests["cpu"]) if "cpu" in requests else None,
+            "memory": requests.get("memory"),
+            "image": containers[0].get("image"),
+        }

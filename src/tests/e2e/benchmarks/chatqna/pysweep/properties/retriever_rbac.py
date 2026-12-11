@@ -5,15 +5,14 @@ import logging
 import time
 
 import kr8s
-from kr8s.objects import APIObject
 
 from tests.e2e.validation.constants import CHATQNA_NAMESPACE
 
+from ..cluster.gmconnector import GMC_NAME, GMConnector, rollout_complete, step_config_patch
 from .base import Plane, Property, PropertyApplyError, PropertyReadError
 
 logger = logging.getLogger(__name__)
 
-GMC_NAME = "chatqna"
 STEP_NAME = "Retriever"
 ENV_VAR = "VECTOR_DB_RBAC"
 DEPLOYMENT = "retriever-svc-deployment"
@@ -24,53 +23,13 @@ TRUTHY = {"true", "1", "t", "y", "yes"}
 POLL_INTERVAL_S = 5.0
 
 
-class GMConnector(APIObject):
-    """Minimal kr8s binding for GMC's ``GMConnector``."""
-
-    kind = "GMConnector"
-    version = "gmc.erag.intel.com/v1alpha3"
-    endpoint = "gmconnectors"
-    plural = "gmconnectors"
-    singular = "gmconnector"
-    namespaced = True
-
-
 def parse_flag(raw: str) -> bool:
     return str(raw).strip().lower() in TRUTHY
 
 
-def find_step(spec: dict, step_name: str = STEP_NAME) -> tuple[str, int, dict]:
-    """``(node, index, step)`` of the named step in a GMConnector spec."""
-    for node, body in (spec.get("nodes") or {}).items():
-        for index, step in enumerate(body.get("steps") or []):
-            if step.get("name") == step_name:
-                return node, index, step
-    raise PropertyApplyError(f"GMConnector has no '{step_name}' step.")
-
-
 def rbac_patch(spec: dict, desired: bool) -> list[dict] | None:
     """JSON patch setting the retriever step's ``VECTOR_DB_RBAC``; None when already set."""
-    node, index, step = find_step(spec)
-    value = "true" if desired else "false"
-    config = (step.get("internalService") or {}).get("config")
-    if config is not None and config.get(ENV_VAR) == value:
-        return None
-    base = f"/spec/nodes/{node}/steps/{index}/internalService"
-    if config is None:
-        return [{"op": "add", "path": f"{base}/config", "value": {ENV_VAR: value}}]
-    return [{"op": "add", "path": f"{base}/config/{ENV_VAR}", "value": value}]
-
-
-def rollout_complete(deployment: dict) -> bool:
-    meta, spec, status = deployment.get("metadata", {}), deployment.get("spec", {}), deployment.get("status", {})
-    wanted = spec.get("replicas", 1)
-    return (
-        status.get("observedGeneration", 0) >= meta.get("generation", 0)
-        and status.get("updatedReplicas", 0) == wanted
-        and status.get("readyReplicas", 0) == wanted
-        and status.get("availableReplicas", 0) == wanted
-        and status.get("replicas", 0) == wanted
-    )
+    return step_config_patch(spec, STEP_NAME, ENV_VAR, "true" if desired else "false")
 
 
 class RetrieverRbac(Property):
