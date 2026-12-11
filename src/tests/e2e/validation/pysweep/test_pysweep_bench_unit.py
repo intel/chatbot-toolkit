@@ -734,6 +734,8 @@ def test_question_file_absolute_path_is_untouched(tmp_path):
 @allure.feature("pysweep")
 def test_preflight_accepts_the_shipped_example_config(monkeypatch):
     monkeypatch.setattr(psb, "edp_enabled", lambda: True)
+    # Its llms.model check needs the deployment's catalog and model-manager.
+    monkeypatch.setattr(psb, "llm_model_verify", lambda config: None)
     example = psb.PYSWEEP_DIR / "configs" / "sweep.yaml"
     psb.preflight_check(load_config(example))
 
