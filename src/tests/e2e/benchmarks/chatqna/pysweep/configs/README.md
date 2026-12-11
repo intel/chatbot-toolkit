@@ -27,7 +27,8 @@ since whole files are loaded.
 
 Any other knob takes a single value (fixed for the whole sweep) or a list (one
 dimension of the product). Runs = deployment combinations × client combinations;
-the file here is 2 × (3 × 2) = 12 runs.
+the file here is (2 × 2) × (6 × 2) = 48 runs of 10 minutes, so with the two
+model swaps and seeding 1M vectors it takes well over 8 hours.
 
 **Deployment knobs** change the running RAG. Each is optional: omit it to leave
 the deployment as it is. They are the outer loop, applied and verified once per
