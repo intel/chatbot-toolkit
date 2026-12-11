@@ -224,8 +224,9 @@ pipeline (`max_new_tokens` is one API call; a K8s-plane knob is a rollout), whil
 concurrency change is free. So each deployment configuration
 is established and verified **once**, then held still while every load scenario
 runs against it — which is also what makes those results comparable to each other.
-The example config's `2 max_new_tokens x 3 concurrency` is 6 load tests behind
-2 applies, not 6.
+The example config's `2 model x 2 max_new_tokens` deployment combinations each
+run `6 concurrency x 2 input_tokens` load tests: 48 load tests behind 4 applies
+(two of them model swaps), not 48.
 
 ## Running a sweep
 

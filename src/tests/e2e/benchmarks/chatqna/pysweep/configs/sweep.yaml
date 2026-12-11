@@ -4,10 +4,11 @@
 pre_bench:
   edp:
     vector_db:
-      num_vectors: 50000
+      num_vectors: 1000000
 
 llms:
-  max_new_tokens: [128, 256]
+  max_new_tokens: [128, 1024]
+  model: [qwen3-14b, qwen3-14b-awq]
 
 retriever:
   k: 5
@@ -17,8 +18,8 @@ reranker:
 
 client:
   question_file: ../questions-pubmed.csv
-  concurrency: [1, 16, 128]
-  duration: 5m
+  concurrency: [1, 8, 16, 32, 64, 128]
+  duration: 10m
   worker_startup_delay: 0s
   failures_allowed: 200
   input_tokens: [128, 256]
