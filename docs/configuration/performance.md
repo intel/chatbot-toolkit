@@ -195,6 +195,8 @@ Milvus supports SVS-VAMANA through its `FAISS` index interface. The connector de
 
 The connector reuses existing collections and does not change their indexes when these settings change. To switch an existing deployment, use a new collection or rebuild its index using Milvus tooling, then re-ingest documents as needed. Back up existing data before changing or removing an index.
 
+For the full procedure (new collection, uploading documents, waiting for the graph build, sizing), see [Deploying Milvus with SVS-VAMANA](../deployment/milvus-svs.md).
+
 ### SVS Parameters
 
 Set these environment variables on both services when overriding the defaults:
