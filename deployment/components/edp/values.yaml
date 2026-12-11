@@ -798,6 +798,12 @@ ingestion:
     vector_hnsw_ef_construction: "32"
     vector_hnsw_ef_runtime: "32"
     vector_hnsw_epsilon: "0.01"
+    # Milvus SVS-VAMANA settings
+    vector_svs_graph_max_degree: "64"
+    vector_svs_construction_window_size: "200"
+    vector_svs_search_window_size: "100"
+    vector_svs_search_buffer_capacity: "110"
+    vector_svs_compression: "LeanVec4x8"
   pullPolicy: Always
   replicas: 1
   resources:
