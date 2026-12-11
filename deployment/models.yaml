@@ -62,11 +62,11 @@ models:
     model_id: casperhansen/llama-3-8b-instruct-awq
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 24Gi
     replicas: 1
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Meta Llama 3.1 8B Instruct
   - name: llama3-1-8b
@@ -139,21 +139,22 @@ models:
     model_id: nomic-ai/nomic-embed-text-v1
     category: embed
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 4
     memory: 8Gi
     args: [ --gpu-memory-utilization, "0.7" ]
 
   # Reranker — BGE reranker for RAG pipelines
+  # 0.34 runs the scheduler in its own process: keep the runtime's 1 reserved CPU for it
+  # (with 0 it shares the compute cores). Needs ~5.7Gi on 0.34 (3.5Gi on 0.19.1).
   - name: bge-reranker-v2-m3
     model_id: BAAI/bge-reranker-v2-m3
     category: rerank
     runtime: vllm
-    server_version: "0.19.1"
+    server_version: "0.34.0"
     cpu: 4
-    memory: 6Gi
-    env:
-      VLLM_CPU_NUM_OF_RESERVED_CPU: 0
+    memory: 8Gi
+    args: [ --max-num-seqs, "256" ]   # the 0.19.1 version default
 
 
   # Embedding — multilingual E5 large instruct (1024-dim, 512-token window)
@@ -336,6 +337,8 @@ runtimes:
       KMP_BLOCKTIME: "1"
 
     versions:
+      "0.34.0":
+        image: "docker.io/vllm/vllm-openai-cpu:v0.34.0"
       "0.24.0":
         image: "docker.io/vllm/vllm-openai-cpu:v0.24.0"
       "0.21.0":
