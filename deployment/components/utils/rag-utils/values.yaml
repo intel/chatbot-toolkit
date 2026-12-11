@@ -52,7 +52,7 @@ rag_watcher:
     # Label selector for workloads to be skipped (not refreshed)
     skip_workload_selector: ""
     # Label selector for workloads to skip verification (but still refresh)
-    skip_verify_selector: "app.kubernetes.io/name in (otelcol-traces-collector)"
+    skip_verify_selector: ""
     # Refresh targets are discovered by this namespace label, so the watcher tracks
     # the platform and inference layers without knowing what they deployed.
     ambient_label: "istio.io/dataplane-mode=ambient"

@@ -1,6 +1,6 @@
 # Telemetry
 
-Intel® Chatbot Toolkit services emit metrics, logs, and traces to the platform observability stack (Prometheus + Grafana + Loki + Tempo). This doc covers accessing Grafana and the chatbot dashboards.
+Intel® Chatbot Toolkit services emit metrics and logs to the platform observability stack (Prometheus + Grafana + Loki). This doc covers accessing Grafana and the chatbot dashboards.
 
 ## Login
 
@@ -107,6 +107,6 @@ For more on using this feature see [Grafana Logs Drilldown documentation](https:
 
 ## Platform Telemetry
 
-Grafana itself, Prometheus, Loki, and Tempo are deployed by the **platform** (`roles/observability/`). For login setup, data retention, and platform dashboards see the Toolkit Manager observability documentation:
+Grafana itself, Prometheus, and Loki are deployed by the **platform** (`roles/observability/`). For login setup, data retention, and platform dashboards see the Toolkit Manager observability documentation:
 
 - [Toolkit Manager documentation](https://github.com/intel/toolkit-manager/blob/main/docs/README.md)

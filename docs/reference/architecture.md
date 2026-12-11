@@ -186,7 +186,7 @@ Enabled via `mcp_enabled: true` in `config.chatbot.yaml`. Requires `app_edp` and
 | `llm-inference` | Intel® Inference Toolkit | vLLM/OVMS model pods, KServe controller |
 | `envoy-gateway-system` | Platform | Envoy Gateway, AI Gateway |
 | `keycloak` | Platform | Keycloak |
-| `monitoring` | Platform | Prometheus, Grafana, Loki, Tempo |
+| `monitoring` | Platform | Prometheus, Grafana, Loki |
 
 All RAG namespaces join the Istio ambient mesh via `istio.io/dataplane-mode: ambient` label. On OpenShift they join the cluster's Service Mesh 3 with sidecars instead ([Mesh](service-mesh.md#openshift-sidecars)).
 
@@ -216,7 +216,7 @@ Grafana dashboards prefixed with `Chatbot Toolkit`:
 
 Additionally, Intel® Inference Toolkit dashboards (`modelserving` tag) show vLLM/KServe metrics.
 
-Logs flow to Loki via OpenTelemetry; traces go to Tempo. Access via `https://grafana.<base_domain_name>`.
+Logs flow to Loki via OpenTelemetry. Access via `https://grafana.<base_domain_name>`.
 
 See [Telemetry](../configuration/telemetry.md) for login and dashboard details.
 
