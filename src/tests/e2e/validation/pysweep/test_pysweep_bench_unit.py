@@ -1080,3 +1080,38 @@ def test_run_benchmark_gives_the_caller_its_signal_handlers_back(monkeypatch):
     monkeypatch.setattr(psb.benchmark, "_run", fake_run)
     assert psb.benchmark.run_benchmark(object(), output_file="out.csv") == (0, "out.csv")
     assert {sig: signal.getsignal(sig) for sig in before} == before
+
+
+class _FlakyHelper:
+    """Keycloak helper whose first ``failures`` token reads time out."""
+
+    def __init__(self, failures):
+        self.failures = failures
+        self.reads = 0
+
+    @property
+    def access_token(self):
+        self.reads += 1
+        if self.reads <= self.failures:
+            import requests
+
+            raise requests.exceptions.ReadTimeout("Read timed out. (read timeout=10)")
+        return f"token-{self.reads}"
+
+
+@allure.feature("pysweep")
+def test_a_timed_out_token_mint_is_retried(tmp_path):
+    helper, sleeps = _FlakyHelper(failures=2), []
+    psb.write_bearer_file(str(tmp_path / "uat"), helper, workers=2, sleep=sleeps.append)
+    assert (tmp_path / "uat").read_text() == "token-3\ntoken-4\n"
+    assert sleeps == [psb.TOKEN_RETRY_S] * 2
+
+
+@allure.feature("pysweep")
+def test_token_minting_gives_up_after_the_last_attempt(tmp_path):
+    import requests
+
+    helper = _FlakyHelper(failures=psb.TOKEN_ATTEMPTS)
+    with pytest.raises(requests.exceptions.ReadTimeout):
+        psb.write_bearer_file(str(tmp_path / "uat"), helper, workers=1, sleep=lambda s: None)
+    assert helper.reads == psb.TOKEN_ATTEMPTS

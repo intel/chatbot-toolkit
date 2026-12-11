@@ -8,10 +8,12 @@ import logging
 import re
 import sys
 import tempfile
+import time
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+import requests
 import yaml
 
 from tests.e2e.benchmarks.chatqna import benchmark
@@ -283,9 +285,28 @@ class ProvisionedArgv(list):
             self._refresh()
 
 
-def write_bearer_file(path: str, helper, workers: int) -> None:
+TOKEN_ATTEMPTS = 3
+TOKEN_RETRY_S = 10.0
+
+
+def mint_token(helper, sleep=time.sleep) -> str:
+    """One Keycloak user token, retried: a sweep mints thousands and one slow handshake must not end it."""
+    for attempt in range(1, TOKEN_ATTEMPTS + 1):
+        try:
+            return helper.access_token
+        except requests.RequestException as exc:
+            if attempt == TOKEN_ATTEMPTS:
+                raise
+            logger.warning(
+                "Minting a Keycloak token failed (%s); retrying in %.0fs (attempt %d/%d).",
+                exc, TOKEN_RETRY_S, attempt + 1, TOKEN_ATTEMPTS,
+            )
+            sleep(TOKEN_RETRY_S)
+
+
+def write_bearer_file(path: str, helper, workers: int, sleep=time.sleep) -> None:
     """Write one distinct token per worker; APISIX rate-limits per Authorization header value."""
-    tokens = [helper.access_token for _ in range(workers)]
+    tokens = [mint_token(helper, sleep) for _ in range(workers)]
     Path(path).write_text("".join(token + "\n" for token in tokens))
 
 
