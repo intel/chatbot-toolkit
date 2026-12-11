@@ -8,7 +8,7 @@ pre_bench:
 
 llms:
   max_new_tokens: [128, 1024]
-  model: [llama3-1-8b, llama3-8b-awq]
+  model: [qwen3-14b, qwen3-14b-awq]
 
 retriever:
   k: 5
