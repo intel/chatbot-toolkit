@@ -19,5 +19,5 @@ requires:
 # on, so a floating tag is not blocked. A release commit sets default_image_tag
 # to the release version and default_tag_override to false, so a mismatched tag
 # blocks again.
-default_image_tag: "v3.1.0"
-default_tag_override: false
+default_image_tag: "main"
+default_tag_override: true
