@@ -236,7 +236,7 @@ def compose_pipeline(pipeline_dir, enabled_variants, template_vars):
 
     # 5. Build final GMConnector
     gmconnector = {
-        'apiVersion': 'gmc.erag.intel.com/v1alpha3',
+        'apiVersion': 'gmc.chatbot-toolkit.intel.com/v1alpha3',
         'kind': 'GMConnector',
         'metadata': {
             'name': pipeline_meta['name'],

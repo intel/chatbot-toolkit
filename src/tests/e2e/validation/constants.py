@@ -29,7 +29,7 @@ LLM_INFERENCE_NAMESPACE = "llm-inference"
 VELERO_NAMESPACE = "velero"
 BACKUP_PROFILE_NAME = "chatbot"
 BACKUP_PROFILE_LABEL = "ai-solutions.io/backup-profile"
-BACKUP_VERSION_LABEL = "meta.erag/solution-version"
+BACKUP_VERSION_LABEL = "chatbot-toolkit.intel.com/solution-version"
 # Namespaces holding the data the lifecycle tests create. The profile captures
 # more than these; a backup that misses one of these missed the test data.
 # postgresql is here because the identity realm lives in a database in it, so the

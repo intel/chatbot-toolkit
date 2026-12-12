@@ -30,7 +30,7 @@ enabled: "{{ backup_enabled | default(false) }}"
 # The engine resolves the value from version_file — without it every backup would
 # be labelled "unknown" and the gate would match all of them regardless of the
 # version actually running.
-version_label: "meta.erag/solution-version"
+version_label: "chatbot-toolkit.intel.com/solution-version"
 version_file: "{{ backup_profile_dir }}/version.yaml"
 version_key: "solution_version"
 
@@ -100,11 +100,7 @@ exclude_resources:
   - replicasets.apps
   - events
   - endpoints
-  # Both groups, while the gmc.opea.io to gmc.erag.intel.com rename is in flight —
-  # the same pair app_pipeline's teardown lists. A backup taken on one release and
-  # replayed on the other would otherwise carry a stale pipeline resource back.
-  - gmconnectors.gmc.erag.intel.com
-  - gmconnectors.gmc.opea.io
+  - gmconnectors.gmc.chatbot-toolkit.intel.com
   - validatingwebhookconfigurations.admissionregistration.k8s.io
   - mutatingwebhookconfigurations.admissionregistration.k8s.io
   - instrumentations.opentelemetry.io
@@ -193,7 +189,7 @@ post_restore:
       # Named after the Keycloak custom resource, which the platform's keycloak
       # role creates as `keycloak`. There is no variable for it on either side.
       name: keycloak
-    annotation: "meta.erag/restore-resync"
+    annotation: "chatbot-toolkit.intel.com/restore-resync"
     ignore_errors: true
 
   # Both halves of the API gateway have to be pushed after a replay, for different
@@ -209,7 +205,7 @@ post_restore:
       api_version: apps/v1
       kind: Deployment
       name: "{{ apisix_helm_release_name | default('auth-apisix') }}-ingress-controller"
-    annotation: "meta.erag/restore-resync"
+    annotation: "chatbot-toolkit.intel.com/restore-resync"
     ignore_errors: true
 
   # The data plane reads its routing table from its store once, at startup. The
@@ -224,7 +220,7 @@ post_restore:
       api_version: apps/v1
       kind: Deployment
       name: "{{ apisix_helm_release_name | default('auth-apisix') }}"
-    annotation: "meta.erag/restore-resync"
+    annotation: "chatbot-toolkit.intel.com/restore-resync"
     ignore_errors: true
 
 # -----------------------------------------------------------------------------
