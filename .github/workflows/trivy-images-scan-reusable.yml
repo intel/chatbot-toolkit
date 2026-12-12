@@ -1,0 +1,189 @@
+---
+name: "Trivy - Images: scan"
+
+on:
+  workflow_call:
+    inputs:
+      image_name:
+        required: true
+        type: string
+    outputs:
+      scan-status:
+        description: "Outcome of the scan: 'error' (scan failed to run), 'vulnerable' (scan ran, found fixable CVEs), or 'clean' (scan ran, no fixable CVEs)"
+        value: ${{ jobs.scan.outputs.scan-status }}
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: "Trivy"
+    runs-on: intel-ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      scan-status: ${{ steps.scan-status.outputs.scan-status }}
+    env:
+      TRIVY_DISABLE_VEX_NOTICE: true
+      TRIVY_CACHE_DIR: ${{ github.workspace }}/.cache/trivy
+      IMAGE_TAR: ${{ inputs.image_name }}.tar
+      ERROR_RC: 1
+      FAIL_RC: 2
+    steps:
+      - name: Harden the runner (audit all outbound calls)
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/custom_tools/trivy
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.74.0
+          cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12.14'
+
+      - name: Download image artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: image-${{ inputs.image_name }}
+
+      - name: Restore Trivy DB
+        id: trivy-db
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .cache/trivy/db
+          key: trivy-db-${{ github.run_id }}
+
+      - name: Prepare Trivy DB
+        env:
+          CACHE_HIT: ${{ steps.trivy-db.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" != "true" ]; then
+            trivy image --download-db-only
+          fi
+          echo "TRIVY_SKIP_DB_UPDATE=true" >> "$GITHUB_ENV"
+
+      - name: Create results dir
+        run: mkdir -p results
+
+      - name: Run the full scan
+        id: trivy-full
+        run: |
+          trap 'echo "exit-code=$?" >> "$GITHUB_OUTPUT"' EXIT
+          trivy image -q \
+            --input "$IMAGE_TAR" \
+            --scanners vuln \
+            --exit-code "$FAIL_RC" \
+            --timeout 40m \
+            --skip-dirs "/compliance" \
+            --format table
+        continue-on-error: true
+
+      - name: Rerun the full scan in debug
+        if: ${{ steps.trivy-full.outputs.exit-code == env.ERROR_RC }}
+        run: |
+          echo "::error::Trivy scan had errors when running"
+          trivy image -d \
+            --input "$IMAGE_TAR" \
+            --scanners vuln \
+            --timeout 40m \
+            --ignore-unfixed \
+            --skip-dirs "/compliance" \
+            --format table
+          exit "$ERROR_RC"
+
+      - name: Run the scan for GitHub summaries
+        id: trivy-json
+        if: ${{ steps.trivy-full.outputs.exit-code != env.ERROR_RC }}
+        run: |
+          trap 'echo "exit-code=$?" >> "$GITHUB_OUTPUT"' EXIT
+          trivy image \
+            --input "$IMAGE_TAR" \
+            --scanners vuln \
+            --timeout 40m \
+            --skip-dirs "/compliance" \
+            --format json \
+            --output results/trivy-raw.json
+
+      - name: Run the scan for SDL report
+        id: trivy-sdl
+        if: ${{ steps.trivy-full.outputs.exit-code != env.ERROR_RC }}
+        run: |
+          trap 'echo "exit-code=$?" >> "$GITHUB_OUTPUT"' EXIT
+          trivy image \
+            --input "$IMAGE_TAR" \
+            --config .github/custom_tools/trivy/sdl-config.yaml \
+            --ignore-unfixed
+        continue-on-error: true
+
+      - name: Move SDL report
+        if: ${{ steps.trivy-sdl.outputs.exit-code != env.ERROR_RC }}
+        run: mv sdl-scan-results.csv results/sdl-scan-results.csv
+
+      - name: Trivy general feedback
+        if: always()
+        env:
+          FULL_RC: ${{ steps.trivy-full.outputs.exit-code }}
+          SDL_RC: ${{ steps.trivy-sdl.outputs.exit-code }}
+        run: |
+          if [ "$FULL_RC" = "$ERROR_RC" ] || [ "$SDL_RC" = "$ERROR_RC" ]; then
+            echo ":exclamation: Full or SDL Trivy scan faced errors" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "$SDL_RC" = "0" ]; then
+            echo ":white_check_mark: Scan positive" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "$SDL_RC" = "$FAIL_RC" ]; then
+            echo ":x: Scan negative" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Classify scan status
+        id: scan-status
+        if: always()
+        env:
+          FULL_RC: ${{ steps.trivy-full.outputs.exit-code }}
+          SDL_RC: ${{ steps.trivy-sdl.outputs.exit-code }}
+        run: |
+          if [ "$FULL_RC" = "$ERROR_RC" ] || [ "$SDL_RC" = "$ERROR_RC" ]; then
+            STATUS="error"
+          elif [ "$SDL_RC" = "$FAIL_RC" ] || [ "$FULL_RC" = "$FAIL_RC" ]; then
+            STATUS="vulnerable"
+          else
+            STATUS="clean"
+          fi
+
+          echo "Scan status: $STATUS (FULL_RC=$FULL_RC, SDL_RC=$SDL_RC)"
+          echo "scan-status=$STATUS" >> "$GITHUB_OUTPUT"
+
+      - name: Postprocess Trivy JSON
+        if: ${{ steps.trivy-json.outcome == 'success' }}
+        run: python .github/custom_tools/trivy/json_postprocess.py results/trivy-raw.json results/trivy-postprocessed.json
+
+      - name: Run summary script
+        if: ${{ steps.trivy-json.outcome == 'success' }}
+        run: python .github/custom_tools/trivy/summary_builder_one_image.py results/trivy-postprocessed.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: trivy-${{ inputs.image_name }}
+          path: results/*
+          retention-days: 7
+
+      - name: Fail workflow if the Trivy SDL scan failed
+        if: ${{ steps.trivy-sdl.outcome == 'failure' }}
+        run: |
+          echo "::error::Trivy SDL scan did not finish successfully"
+          exit 1

@@ -74,7 +74,7 @@ jobs:
       # reason: as raw files they are Go-templated text, not Kubernetes YAML, so
       # the `kubernetes` framework cannot parse them. Between those two rules
       # Checkov does not report on the chart bodies at all -- Helm
-      # misconfiguration coverage is Trivy's job in trivy.yml, which renders
+      # misconfiguration coverage is Trivy's job in trivy-code.yml, which renders
       # charts through its own Helm parser and anchors findings at real paths.
       #
       # NOTE: unlike the inference repository this workflow was adapted from,

@@ -1,5 +1,5 @@
 ---
-name: Trivy
+name: "Trivy - Code"
 
 # Actions are pinned to full commit SHAs (the trailing `# vX.Y.Z` is the tag
 # that SHA corresponded to) and every tool to an exact version -- no floating
