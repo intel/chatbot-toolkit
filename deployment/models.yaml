@@ -110,7 +110,9 @@ models:
     server_version: "0.34.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    # Qwen3 thinks by default; ChatQnA sends no enable_thinking, so turn it off server-side.
+    # Dotted form: the KServe launcher strips the quotes from a JSON value.
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching, --default-chat-template-kwargs.enable_thinking, "false" ]
 
   # LLM — Qwen3 14B (AWQ)
   - name: qwen3-14b-awq
@@ -120,7 +122,9 @@ models:
     server_version: "0.34.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    # Qwen3 thinks by default; ChatQnA sends no enable_thinking, so turn it off server-side.
+    # Dotted form: the KServe launcher strips the quotes from a JSON value.
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching, --default-chat-template-kwargs.enable_thinking, "false" ]
 
   # Embedding — BGE base English (768-dim)
   - name: bge-base-en
