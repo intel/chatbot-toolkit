@@ -35,7 +35,7 @@ combination.
 
 | Key | Meaning |
 |---|---|
-| `llms.model` | Catalog names (e.g. `llama3-8b-awq`) of `category: llm` entries in the deployment's `env/<env>/models-rag.yaml`. Each change undeploys the other LLMs, deploys the model through `./model-manager` with its catalog sizing (weights are downloaded on first use) and points the `chatqna` GMConnector's `Llm` step at it. The slowest knob, so it is the outermost loop. The original model and sizing are restored after the sweep. See [the README](../README.md#llmsmodel--sweeping-the-served-llm). |
+| `llms.model` | Catalog names (e.g. `llama3-8b-awq`) of `category: llm` entries in the deployment's `env/<env>/models-rag.yaml`. Each change undeploys the other LLMs, deploys the model through `./model-manager` with the size the installer's replica calculator gives it on this cluster (weights are downloaded on first use) and points the `chatqna` GMConnector's `Llm` step at it. The slowest knob, so it is the outermost loop. The original model and sizing are restored after the sweep. See [the README](../README.md#llmsmodel--sweeping-the-served-llm). |
 | `llms.max_new_tokens` | Tokens the LLM may generate per request. |
 | `retriever.k` | Documents the retriever fetches per query. |
 | `reranker.top_n` | Of those, how many survive reranking and reach the prompt (the LLM's input length). Values above the live `k` all give the same prompt. |

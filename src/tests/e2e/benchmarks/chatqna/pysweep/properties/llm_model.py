@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
+import functools
 import logging
 import time
 from pathlib import Path
@@ -12,7 +13,9 @@ from tests.e2e.validation.constants import CHATQNA_NAMESPACE, LLM_INFERENCE_NAME
 from ..cluster import model_catalog
 from ..cluster.gmconnector import GMC_NAME, GMConnector, rollout_complete, step_config_patch, step_config_value
 from ..cluster.model_manager import ModelManager, ModelManagerError, Sizing
+from ..cluster.replica_sizing import SizingError, installer_sizing
 from ..cluster.served_model import ServedModel
+from ..cluster.topology import TopologyError, probe_topology
 from .base import Plane, Property, PropertyApplyError, PropertyReadError
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,19 @@ def default_model_manager() -> ModelManager:
     )
 
 
+@functools.lru_cache(maxsize=1)
+def node_topology() -> dict:
+    """The cluster's topology, probed once per process: it does not change during a sweep."""
+    return probe_topology()
+
+
+def default_sizer(model: str) -> Sizing:
+    """Size ``model`` as app_inference_models would: the replica calculator over the live topology."""
+    from ..cluster.auth import load_build_config
+
+    return installer_sizing(model, load_build_config(), model_catalog.deploy_catalog_path(), node_topology)
+
+
 class LlmModel(Property):
     """The catalog model the pipeline generates with: served by model-manager, pointed at via the GMConnector."""
 
@@ -45,7 +61,8 @@ class LlmModel(Property):
         inference_namespace: str = LLM_INFERENCE_NAMESPACE,
         manager: ModelManager | None = None,
         catalog: Path | None = None,
-        sizing: Sizing = Sizing(),
+        sizing: Sizing | None = None,
+        sizer=default_sizer,
         clock=time.monotonic,
         sleep=time.sleep,
     ):
@@ -54,6 +71,7 @@ class LlmModel(Property):
         self._manager = manager
         self._catalog = catalog
         self.sizing = sizing
+        self.sizer = sizer
         self.clock = clock
         self.sleep = sleep
 
@@ -104,9 +122,18 @@ class LlmModel(Property):
         current = self.served.serving(desired)
         return any(target[field] is None or str(target[field]) != str(current[field]) for field in target)
 
+    def sizing_for(self, model: str) -> Sizing:
+        """The fixed sizing if one was given, else what the installer's replica calculator gives ``model``."""
+        if self.sizing is not None:
+            return self.sizing
+        try:
+            return self.sizer(model)
+        except (SizingError, TopologyError, model_catalog.CatalogError) as exc:
+            raise PropertyApplyError(f"Cannot size {model}: {exc}") from exc
+
     def serve(self, desired: str, sizing: Sizing | None = None) -> None:
         """Free the CPUs other LLMs (and a differently sized ``desired``) hold, then deploy ``desired``."""
-        sizing = self.sizing if sizing is None else sizing
+        sizing = self.sizing_for(desired) if sizing is None else sizing
         try:
             llms = model_catalog.llm_names(self.catalog)
             for name in self.served.deployed():

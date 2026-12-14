@@ -426,7 +426,8 @@ def legacy_vllm_configmap_exists() -> bool:
     return True
 
 
-def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manager_cls=ModelManager) -> None:
+def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manager_cls=ModelManager,
+                     sizer=None) -> None:
     """Raise PreflightError unless every declared llms.model is an LLM model-manager can deploy here."""
     models = declared_models(config)
     if not models:
@@ -451,13 +452,20 @@ def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manag
     if legacy_vllm_configmap_exists():
         problems.append(f"ConfigMap {LEGACY_VLLM_CONFIGMAP} exists in the pipeline namespace and would override the model.")
     manager = manager_cls(catalog, cpu_policy=cpu_policy)
+    sizer = LlmModel(manager=manager, catalog=catalog).sizing_for if sizer is None else sizer
+    sizings = {}
     for name in models:
         entry_problems = model_catalog.llm_problems(name, catalog)
         problems += entry_problems
         if entry_problems:
             continue
         try:
-            manager.dry_run(name)
+            sizings[name] = sizer(name)
+        except PropertyApplyError as exc:
+            problems.append(f"{name!r}: {exc}")
+            continue
+        try:
+            manager.dry_run(name, sizings[name])
         except ModelManagerError as exc:
             problems.append(f"{name!r}: model-manager cannot render it: {exc}")
         model_id = model_catalog.tokenizer_for(name, catalog)
@@ -471,7 +479,9 @@ def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manag
             problems.append(f"{name!r}: {template}; add a chat_template to its catalog entry.")
     if problems:
         raise PreflightError(f"{LLM_MODEL}:\n  - " + "\n  - ".join(problems))
-    logger.info("Preflight: %s %s are LLMs model-manager can deploy from %s.", LLM_MODEL, models, catalog)
+    logger.info("Preflight: %s %s are LLMs model-manager can deploy from %s, sized by the installer's replica "
+                "calculator: %s.", LLM_MODEL, models, catalog,
+                "; ".join(f"{name} {' '.join(sizing.argv())}" for name, sizing in sizings.items()))
 
 
 def preflight_check(config: SweepConfig, metadata: bool = True, benchmark_args: list[str] = ()) -> dict | None:

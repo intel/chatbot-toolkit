@@ -109,6 +109,7 @@ def make(monkeypatch, catalog):
         monkeypatch.setattr(lm.GMConnector, "get", staticmethod(
             lambda name, namespace=None: SimpleNamespace(raw={"spec": cluster.spec}, patch=cluster.patch)
         ))
+        kwargs.setdefault("sizer", lambda model: Sizing())
         prop = lm.LlmModel(manager=cluster, catalog=catalog, **kwargs)
         prop.served = cluster
         return prop
@@ -307,3 +308,24 @@ def test_config_puts_the_model_outermost():
 def test_config_takes_catalog_names_only(value, fragment):
     with pytest.raises(ConfigError, match=fragment):
         load_config({"client": CLIENT, "llms": {"model": value}})
+
+
+@allure.feature("pysweep")
+def test_apply_deploys_with_the_sizers_result(make):
+    cluster = Cluster(deployed=["llama3-8b-awq"])
+    sized = Sizing(cpu="24", memory="64Gi", replicas=4)
+    make(cluster, sizer=lambda model: sized).apply("qwen3-14b")
+    assert ("deploy", "qwen3-14b", sized) in cluster.log
+
+
+@allure.feature("pysweep")
+def test_a_failing_sizer_is_an_apply_error(make):
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster.replica_sizing import SizingError
+
+    def sizer(model):
+        raise SizingError("The calculator returned 0 LLM replicas")
+
+    cluster = Cluster(deployed=["llama3-8b-awq"])
+    with pytest.raises(PropertyApplyError, match="Cannot size qwen3-14b: The calculator returned 0"):
+        make(cluster, sizer=sizer).apply("qwen3-14b")
+    assert cluster.log == []

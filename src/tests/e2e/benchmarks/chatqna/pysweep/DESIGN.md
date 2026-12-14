@@ -243,6 +243,9 @@ checked) up front, not discovered mid-sweep.
     environment, which is the only place they are observable),
   - `get`/`list` `llminferenceservices` in `llm-inference` — to confirm the model
     the pipeline names is actually being served and Ready, and to read its size,
+  - with `llms.model` declared: `create`/`delete` DaemonSets and `list` + `create
+    pods/exec` on Pods in `kube-system`, for the topology probe the replica
+    calculator needs (the same probe `app_inference_models` runs),
   - `get` Secrets in the `keycloak` namespace (Keycloak credentials — see below).
 
   Two notes on grants the earlier plan expected and that are **not** needed:
@@ -421,10 +424,15 @@ so the directory survives being copied off the benchmark host.
       the whole CPU budget (on GNR, 4 replicas × 24 cores), so a second LLM does
       not fit beside it. `apply()` undeploys every deployed catalog LLM other than
       the desired one (embedding and reranker models stay), then deploys.
-    - **Sizing: the catalog's (decided).** `model-manager deploy` runs without
-      `--cpu/--memory/--replicas`, so each model gets its own catalog entry's
-      size; the install's replica calculator is not rerun. Because that differs
-      per model, every run records `settings.observed.llms.serving`. The sweep
+    - **Sizing: the installer's replica calculator (decided).** A swept model is
+      deployed with the size `app_inference_models` would give it if it were the
+      installed LLM, so it uses the machine the way an installed model does. pysweep
+      runs the role's own topology probe and `calculate_replicas.py` from the
+      checkout with the role's arguments, then aggregates like the role (replicas
+      summed over AMX nodes, CPU from the calculator, memory from the catalog).
+      `model-manager deploy` alone would use the catalog verbatim (1 × 32 for every
+      LLM here), which left a 14B model a third of the cores the installed 8B model
+      had. Every run records `settings.observed.llms.serving`. The sweep
       restores the original model with the size it had (read from its
       `LLMInferenceService`) and puts the GMConnector key back as it was, also
       when the sweep fails.

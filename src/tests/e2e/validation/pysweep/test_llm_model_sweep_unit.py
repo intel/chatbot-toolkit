@@ -23,12 +23,14 @@ def _config(models):
 
 class Manager:
     failing: dict = {}
+    dry_runs: list = []
 
     def __init__(self, catalog, cpu_policy=None):
         self.catalog = catalog
         self.cpu_policy = cpu_policy
 
-    def dry_run(self, name):
+    def dry_run(self, name, sizing=Sizing()):
+        Manager.dry_runs.append((name, sizing))
         if name in self.failing:
             raise ModelManagerError(self.failing[name])
 
@@ -42,7 +44,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr("tests.e2e.benchmarks.chatqna.pysweep.cluster.auth.load_build_config", lambda: build)
     monkeypatch.setattr(psb, "legacy_vllm_configmap_exists", lambda: False)
     monkeypatch.setattr(Manager, "failing", {})
-    return SimpleNamespace(catalog=catalog, build=build, loaded=[])
+    monkeypatch.setattr(Manager, "dry_runs", [])
+    return SimpleNamespace(catalog=catalog, build=build, loaded=[],
+                           sizer=lambda name: Sizing(cpu="24", memory="64Gi", replicas=4))
 
 
 class Tokenizer:
@@ -65,7 +69,7 @@ def _verify(config, env, tokenizer_error=None, tokenizer=None):
             raise tokenizer_error
         return tokenizer or Tokenizer()
 
-    psb.llm_model_verify(config, tokenizer_loader=loader, manager_cls=Manager)
+    psb.llm_model_verify(config, tokenizer_loader=loader, manager_cls=Manager, sizer=env.sizer)
 
 
 @allure.feature("pysweep")
@@ -277,3 +281,21 @@ def test_verify_renders_the_catalogs_chat_template_override(env):
 @allure.feature("pysweep")
 def test_a_chat_template_file_is_not_rendered():
     assert psb.chat_template_problem(Tokenizer(rejects=True), "chat-templates/mistral.jinja") is None
+
+
+@allure.feature("pysweep")
+def test_verify_dry_runs_each_model_with_its_installer_sizing(env):
+    _verify(_config(["llama3-8b-awq", "qwen3-14b"]), env)
+    assert Manager.dry_runs == [(name, Sizing(cpu="24", memory="64Gi", replicas=4))
+                                for name in ("llama3-8b-awq", "qwen3-14b")]
+
+
+@allure.feature("pysweep")
+def test_verify_reports_a_model_the_calculator_cannot_place(env):
+    def sizer(name):
+        raise PropertyApplyError(f"Cannot size {name}: The calculator returned 0 LLM replicas")
+
+    env.sizer = sizer
+    with pytest.raises(psb.PreflightError, match="returned 0 LLM replicas"):
+        _verify(_config("qwen3-14b"), env)
+    assert Manager.dry_runs == []

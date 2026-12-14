@@ -182,16 +182,25 @@ Per model, `LlmModel.apply()`:
 
 1. undeploys every other catalog LLM that is deployed (the LLM holds the CPU
    budget, so two do not fit side by side; embedding and reranker models stay);
-2. runs `./model-manager deploy <name> --label erag.intel.com/managed-by=app_inference_models --wait`
-   with **no sizing flags**, so the model gets its catalog `cpu`, `memory` and
-   `replicas` (the install's replica calculator is not rerun);
+2. runs `./model-manager deploy <name> --cpu <c> --memory <m> --replicas <r> --label erag.intel.com/managed-by=app_inference_models --wait`
+   with the size **the installer would give it**. Like `app_inference_models`,
+   pysweep probes the nodes' CPU/NUMA/memory topology (the role's
+   `probe-node-topology.sh` in a short-lived busybox DaemonSet in `kube-system`,
+   once per sweep) and runs `deployment/scripts/calculate_replicas.py` with the
+   swept model's catalog `cpu` and `memory` next to the pipeline's embedding and
+   reranker models. The LLM gets the calculator's replicas (summed over AMX
+   nodes) and CPU per replica, and its catalog memory: on GNR that is 4 × 24 CPU
+   for `llama3-8b-awq` and for `qwen3-14b`, as in the install. With
+   `inference_auto_size: false` the catalog entry is used verbatim, again as the
+   role does;
 3. sets `LLM_MODEL_NAME` in the GMConnector's `Llm` step config, which GMC turns
    into a container env var that overrides `llm-usvc-config`, and rolls
    `llm-usvc`. Its init container probes the model, so the pods only become
    Ready once the gateway serves it.
 
 Every run of a swept model records `settings.observed.llms.serving` (replicas,
-cpu, memory, image), because the sizing differs per model.
+cpu, memory, image). The preflight logs the size each model will get and
+dry-runs `model-manager` with it.
 
 After the sweep, also when it fails, the original model is redeployed with the
 sizing it had before (read from its `LLMInferenceService`) and the GMConnector
