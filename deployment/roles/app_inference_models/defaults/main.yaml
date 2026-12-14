@@ -63,7 +63,7 @@ inference_model_ready_delay: 10
 # app.kubernetes.io/part-of=llminferenceservice on the Deployments and pods it
 # creates for these CRs, so reusing that key would put two different values for
 # the same key on one object graph.
-inference_owner_label: "erag.intel.com/managed-by=app_inference_models"
+inference_owner_label: "toolkit-manager.intel.com/layer=chatbot"
 
 # Serving kinds model-manager may create — the runtime decides which
 # (vllm → LLMInferenceService, openvino → InferenceService), so both are queried.

@@ -202,7 +202,7 @@ func main() {
 		WebhookServer:          webhookServer,
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
-		LeaderElectionID:       "6aba56f0.erag.intel.com",
+		LeaderElectionID:       "6aba56f0.chatbot-toolkit.intel.com",
 		// Step down voluntarily when the manager stops so a new leader can take
 		// over without waiting out the full lease. The process exits right after
 		// the manager stops, so releasing on cancel is safe here.

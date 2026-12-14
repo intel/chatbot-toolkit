@@ -52,7 +52,7 @@ var _ = Describe("GMConnector Controller", func() {
 			if err != nil && errors.IsNotFound(err) {
 				resource := &mcv1alpha3.GMConnector{
 					TypeMeta: metav1.TypeMeta{
-						APIVersion: "gmc.erag.intel.com/v1alpha3",
+						APIVersion: "gmc.chatbot-toolkit.intel.com/v1alpha3",
 						Kind:       "GMConnector",
 					},
 
@@ -668,7 +668,7 @@ var _ = Describe("Predicate Functions", func() {
 				Namespace: "default2",
 				OwnerReferences: []metav1.OwnerReference{
 					{
-						APIVersion: "gmc.erag.intel.com/v1alpha3",
+						APIVersion: "gmc.chatbot-toolkit.intel.com/v1alpha3",
 						Kind:       "GMConnector",
 						Name:       "test-resource2",
 						UID:        "1f9a258c-b7d2-4bb3-9fac-ddf1b4369d25",

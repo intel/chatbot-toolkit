@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 ---
-managed_secret_label: "meta.erag/has-generated-passwords"
-password_mappings_annotation: "meta.erag/password-mappings"
+managed_secret_label: "chatbot-toolkit.intel.com/has-generated-passwords"
+password_mappings_annotation: "chatbot-toolkit.intel.com/password-mappings"
 log_dir: "{{ undef() }}"
 rag_log_dir: "{{ log_dir }}/rag"                   # app_pre_install
 password_file: "{{ rag_log_dir }}/default_credentials.yaml"

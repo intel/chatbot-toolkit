@@ -394,7 +394,7 @@
 
 - name: "app_pipeline | Wait for GMConnector to be ready"
   kubernetes.core.k8s_info:
-    api_version: gmc.erag.intel.com/v1alpha3
+    api_version: gmc.chatbot-toolkit.intel.com/v1alpha3
     kind: GMConnector
     name: "{{ pipeline_type }}"
     namespace: "{{ pipeline_namespace }}"

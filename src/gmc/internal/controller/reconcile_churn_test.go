@@ -94,7 +94,7 @@ func TestMergeServerManagedMetadataPreservesLiveKeys(t *testing.T) {
 		"kind":       "Deployment",
 		"metadata": map[string]interface{}{
 			"name":        "x",
-			"annotations": map[string]interface{}{"gmc.erag.intel.com/config-hash": "abc"},
+			"annotations": map[string]interface{}{"gmc.chatbot-toolkit.intel.com/config-hash": "abc"},
 		},
 	}}
 	live := &unstructured.Unstructured{Object: map[string]interface{}{
@@ -103,7 +103,7 @@ func TestMergeServerManagedMetadataPreservesLiveKeys(t *testing.T) {
 		"metadata": map[string]interface{}{
 			"name": "x",
 			"annotations": map[string]interface{}{
-				"gmc.erag.intel.com/config-hash":    "abc",
+				"gmc.chatbot-toolkit.intel.com/config-hash":    "abc",
 				"deployment.kubernetes.io/revision": "7",
 			},
 		},
@@ -113,7 +113,7 @@ func TestMergeServerManagedMetadataPreservesLiveKeys(t *testing.T) {
 	if ann["deployment.kubernetes.io/revision"] != "7" {
 		t.Error("expected server-managed revision annotation to be carried over")
 	}
-	if ann["gmc.erag.intel.com/config-hash"] != "abc" {
+	if ann["gmc.chatbot-toolkit.intel.com/config-hash"] != "abc" {
 		t.Error("expected controller-owned annotation to be preserved")
 	}
 	if !desiredMatchesLive(desired, live) {

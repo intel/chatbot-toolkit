@@ -29,10 +29,10 @@ rules:
   - apiGroups: ["apps"]
     resources: [deployments/status, statefulsets/status, replicasets/status, daemonsets/status]
     verbs: [get]
-  - apiGroups: ["gmc.erag.intel.com"]
+  - apiGroups: ["gmc.chatbot-toolkit.intel.com"]
     resources: [gmconnectors]
     verbs: [get, list, watch]
-  - apiGroups: ["gmc.erag.intel.com"]
+  - apiGroups: ["gmc.chatbot-toolkit.intel.com"]
     resources: [gmconnectors/status]
     verbs: [get]
 ---

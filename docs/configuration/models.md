@@ -58,7 +58,7 @@ Changing the embedding model changes the vector dimensions and invalidates the e
 
 LLM replica count and CPU allocation are calculated to fit the LLM, embedding, and reranking models together inside one NUMA node. Changing any model's size may affect the replica count of all three.
 
-Only models labeled `app.kubernetes.io/part-of=erag` are managed by the installer. Models deployed by hand or by Intel® Inference Toolkit are left alone.
+Only models labeled `toolkit-manager.intel.com/layer=chatbot` are managed by the installer. Models deployed by hand or by Intel® Inference Toolkit are left alone.
 
 ## Model catalog reference
 

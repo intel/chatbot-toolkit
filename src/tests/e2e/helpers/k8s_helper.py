@@ -34,7 +34,7 @@ _PostgresCluster = kr8s.objects.new_class(
     "Cluster", "postgresql.cnpg.io/v1", asyncio=False, namespaced=True
 )
 _GMConnector = kr8s.objects.new_class(
-    "GMConnector", "gmc.erag.intel.com/v1alpha3", asyncio=False, namespaced=True
+    "GMConnector", "gmc.chatbot-toolkit.intel.com/v1alpha3", asyncio=False, namespaced=True
 )
 
 

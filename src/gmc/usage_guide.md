@@ -32,7 +32,7 @@ kubectl get service -n chatqna
 **Check GMC chatQnA custom resource to get access URL for the pipeline**
 
 ```bash
-$kubectl get gmconnectors.gmc.erag.intel.com -n chatqna
+$kubectl get gmconnectors.gmc.chatbot-toolkit.intel.com -n chatqna
 NAME     URL                                                      READY     AGE
 chatqna   http://router-service.chatqna.svc.cluster.local:8080      8/0/8     3m
 ```

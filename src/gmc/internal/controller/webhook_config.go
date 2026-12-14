@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	apiGroup          = "gmc.erag.intel.com"
+	apiGroup          = "gmc.chatbot-toolkit.intel.com"
 	apiVersion        = "v1alpha3"
 	resource          = "gmconnector"
 	webhookConfigName = "validating-webhook-configuration"
