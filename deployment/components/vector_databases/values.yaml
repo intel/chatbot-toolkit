@@ -43,11 +43,11 @@ milvus:
     size: "25Gi"
   resources:
     requests:
-      cpu: 2
-      memory: 4Gi
+      cpu: 500m
+      memory: 2Gi
     limits:
-      cpu: 16
-      memory: 16Gi
+      cpu: 8
+      memory: 12Gi
 
 mssql:
   enabled: false
