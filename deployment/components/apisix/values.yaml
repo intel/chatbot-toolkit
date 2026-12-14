@@ -8,8 +8,11 @@ apisix:
   image:
     repository: apache/apisix
     tag: 3.19.0-ubuntu
+  # The ingress-controller subchart always creates an SA named after the release; reuse it,
+  # since a second SA with the same name leaves the Helm release failed
   serviceAccount:
-    create: true
+    create: false
+    name: auth-apisix
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 636
