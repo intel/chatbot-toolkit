@@ -33,6 +33,9 @@ def milvus_env(monkeypatch):
     monkeypatch.delenv("EMBEDDING_MODEL_NAME", raising=False)
     for name in ("VECTOR_HNSW_M", "VECTOR_HNSW_EF_CONSTRUCTION", "VECTOR_HNSW_EF_RUNTIME", "VECTOR_HNSW_EPSILON"):
         monkeypatch.delenv(name, raising=False)
+    for name in ("VECTOR_SVS_GRAPH_MAX_DEGREE", "VECTOR_SVS_CONSTRUCTION_WINDOW_SIZE",
+                 "VECTOR_SVS_SEARCH_WINDOW_SIZE", "VECTOR_SVS_SEARCH_BUFFER_CAPACITY", "VECTOR_SVS_COMPRESSION"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def described(dims=768):
@@ -259,6 +262,80 @@ def test_hnsw_index_and_search_params(milvus_env, monkeypatch):
 
     assert fake.bodies("/collections/create")[0]["indexParams"][0]["params"] == {"M": 24, "efConstruction": 120}
     assert fake.bodies("/entities/search")[0]["searchParams"] == {"metricType": "COSINE", "params": {"ef": 20}}
+
+
+@pytest.mark.parametrize("settings,expected_index,expected_search", [
+    ({}, {"faiss_index_name": "SVSVamana64,LeanVec4x8", "construction_window_size": 200},
+     {"search_window_size": 100, "search_buffer_capacity": 110}),
+    ({"VECTOR_SVS_GRAPH_MAX_DEGREE": "32", "VECTOR_SVS_CONSTRUCTION_WINDOW_SIZE": "150",
+      "VECTOR_SVS_SEARCH_WINDOW_SIZE": "200", "VECTOR_SVS_SEARCH_BUFFER_CAPACITY": "220",
+      "VECTOR_SVS_COMPRESSION": "LVQ4x8"},
+     {"faiss_index_name": "SVSVamana32,LVQ4x8", "construction_window_size": 150},
+     {"search_window_size": 200, "search_buffer_capacity": 220}),
+    ({"VECTOR_SVS_COMPRESSION": "LVQ4x0"},
+     {"faiss_index_name": "SVSVamana64,LVQ4x0", "construction_window_size": 200},
+     {"search_window_size": 100, "search_buffer_capacity": 110}),
+    ({"VECTOR_SVS_COMPRESSION": "LVQ8x0"},
+     {"faiss_index_name": "SVSVamana64,LVQ8x0", "construction_window_size": 200},
+     {"search_window_size": 100, "search_buffer_capacity": 110}),
+])
+def test_svs_index_and_search_params(milvus_env, monkeypatch, settings, expected_index, expected_search):
+    monkeypatch.setenv("VECTOR_ALGORITHM", "SVS-VAMANA")
+    for name, value in settings.items():
+        monkeypatch.setenv(name, value)
+    fake = FakeHttp({"/collections/has": {"has": False}})
+    with mock.patch(
+        "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
+        return_value=fake,
+    ):
+        connector = ConnectorMilvus()
+        asyncio.run(connector.similarity_search_by_vector("q", [0.1], k=10))
+
+    assert connector.algorithm == "SVS-VAMANA"
+    assert connector.index_type == "FAISS"
+    assert connector._vector_schema_from_env()["algorithm"] == "SVS-VAMANA"
+    index = fake.bodies("/collections/create")[0]["indexParams"][0]
+    assert index["indexType"] == "FAISS"
+    assert index["params"] == expected_index
+    assert fake.bodies("/entities/search")[0]["searchParams"] == {
+        "params": expected_search,
+    }
+
+
+def test_svs_search_limit_within_buffer_preserves_params(milvus_env, http, monkeypatch):
+    monkeypatch.setenv("VECTOR_ALGORITHM", "SVS-VAMANA")
+    connector = ConnectorMilvus()
+    asyncio.run(connector.similarity_search_by_vector("q", [0.1], k=110))
+    assert http.bodies("/entities/search")[0]["searchParams"]["params"] == {
+        "search_window_size": 100, "search_buffer_capacity": 110,
+    }
+
+
+def test_svs_search_limit_exceeds_buffer(milvus_env, http, monkeypatch):
+    monkeypatch.setenv("VECTOR_ALGORITHM", "SVS-VAMANA")
+    connector = ConnectorMilvus()
+    with pytest.raises(ValueError, match="k must not exceed VECTOR_SVS_SEARCH_BUFFER_CAPACITY"):
+        asyncio.run(connector.similarity_search_by_vector("q", [0.1], k=111))
+    assert http.bodies("/entities/search") == []
+
+
+def test_svs_search_buffer_smaller_than_window(milvus_env, monkeypatch):
+    monkeypatch.setenv("VECTOR_ALGORITHM", "SVS-VAMANA")
+    monkeypatch.setenv("VECTOR_SVS_SEARCH_BUFFER_CAPACITY", "99")
+    with pytest.raises(ValueError, match="VECTOR_SVS_SEARCH_BUFFER_CAPACITY must be at least VECTOR_SVS_SEARCH_WINDOW_SIZE"):
+        ConnectorMilvus()
+
+
+@pytest.mark.parametrize("name,value", [
+    ("VECTOR_SVS_GRAPH_MAX_DEGREE", "0"),
+    ("VECTOR_SVS_CONSTRUCTION_WINDOW_SIZE", "63"),
+    ("VECTOR_SVS_SEARCH_WINDOW_SIZE", "0"),
+])
+def test_invalid_svs_params(milvus_env, monkeypatch, name, value):
+    monkeypatch.setenv("VECTOR_ALGORITHM", "SVS-VAMANA")
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match="SVS degree and search window"):
+        ConnectorMilvus()
 
 
 def test_hnsw_runtime_above_limit_and_unsupported_epsilon(milvus_env, http, monkeypatch, caplog):

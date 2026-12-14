@@ -17,3 +17,8 @@ data:
   VECTOR_HNSW_EF_CONSTRUCTION: {{ .Values.ingestion.config.vector_hnsw_ef_construction | quote }}
   VECTOR_HNSW_EF_RUNTIME: {{ .Values.ingestion.config.vector_hnsw_ef_runtime | quote }}
   VECTOR_HNSW_EPSILON: {{ .Values.ingestion.config.vector_hnsw_epsilon | quote }}
+  VECTOR_SVS_GRAPH_MAX_DEGREE: {{ .Values.ingestion.config.vector_svs_graph_max_degree | quote }}
+  VECTOR_SVS_CONSTRUCTION_WINDOW_SIZE: {{ .Values.ingestion.config.vector_svs_construction_window_size | quote }}
+  VECTOR_SVS_SEARCH_WINDOW_SIZE: {{ .Values.ingestion.config.vector_svs_search_window_size | quote }}
+  VECTOR_SVS_SEARCH_BUFFER_CAPACITY: {{ .Values.ingestion.config.vector_svs_search_buffer_capacity | quote }}
+  VECTOR_SVS_COMPRESSION: {{ .Values.ingestion.config.vector_svs_compression | quote }}
