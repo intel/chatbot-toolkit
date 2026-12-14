@@ -8,6 +8,7 @@ from typing import Optional
 import comps.prompt_template.utils.languages  # noqa: F401 — trigger registration
 from comps.cores.mega.logger import get_erag_logger
 from comps.cores.proto.docarray import LLMParamsDoc, LLMPromptTemplate, PromptTemplateInput, TextDoc
+from comps.cores.utils.utils import document_title
 from comps.prompt_template.utils.chat_history_handler import ChatHistoryHandler
 from comps.prompt_template.utils.language import PromptLanguage
 
@@ -202,7 +203,7 @@ class EragPromptTemplate:
                 logger.warning(f"Document {doc} does not contain valid source information.")
 
             # Build document title & author line ("Title" by Author OR "Title" if no author OR by Author if no title)
-            file_title = doc.metadata.get("file_title") or doc.metadata.get("filename", "")
+            file_title = document_title(doc.metadata)
             author = doc.metadata.get("author", "")
 
             title_author_part = ""

@@ -18,6 +18,10 @@ vector_databases_vector_datatype: "FLOAT32"
 # HuggingFace Hub API can't resolve.
 vector_databases_vector_dims: 768
 
+# --- Storage ---
+# Milvus PVC size.
+vector_databases_milvus_storage_size: "25Gi"
+
 # --- Offline / air-gapped toggle (skip HF Hub probe) ---
 offline_model: false
 
@@ -54,7 +58,7 @@ vector_databases_stores:
     mssql_pid: "Express"
   milvus:
     persistence:
-      size: "10Gi"
+      size: "{{ vector_databases_milvus_storage_size }}"
       storageClass: ""                     # empty → cluster default
 
 # --- Cross-role shared defaults - Owned by other roles; declared here so this role is standalone-runnable. ---

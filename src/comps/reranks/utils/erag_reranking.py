@@ -14,6 +14,7 @@ from requests.exceptions import HTTPError, RequestException, Timeout
 
 from comps.cores.mega.logger import get_erag_logger
 from comps.cores.proto.docarray import PromptTemplateInput, SearchedDoc, TextDoc
+from comps.cores.utils.utils import document_title
 
 
 class RerankScoreItem(TypedDict):
@@ -105,14 +106,11 @@ class EragReranker:
         # Check if retrieved_docs is not empty and all documents have non-empty 'text' fields
         if input.retrieved_docs and all(doc.text for doc in input.retrieved_docs):
             try:
-                retrieved_texts = [doc.text for doc in input.retrieved_docs]
-                response_data = await self._async_call_reranker(
-                    input.user_prompt, retrieved_texts
-                )
+                response_data = await self._score_with_titles(input.user_prompt, input.retrieved_docs)
                 logger.debug(f"Received response from reranking service: {response_data}")
                 best_response_list = self._filter_top_n(input.top_n, response_data, score_threshold=input.rerank_score_threshold)
-                if len(best_response_list) != len(retrieved_texts):
-                    logger.warning(f"Limiting the number of best responses to {len(best_response_list)} based on {len(retrieved_texts)} retrieved documents using max score of {input.rerank_score_threshold}.")
+                if len(best_response_list) != len(input.retrieved_docs):
+                    logger.warning(f"Limiting the number of best responses to {len(best_response_list)} based on {len(input.retrieved_docs)} retrieved documents using max score of {input.rerank_score_threshold}.")
                 logger.debug(f"Best responses after filtering: {best_response_list}")
 
             except TimeoutError as e:
@@ -259,6 +257,31 @@ class EragReranker:
         except Exception as e:
             logger.error(f"An error occurred while requesting to the reranking service: {e}")
             raise Exception(f"An error occurred while requesting to the reranking service: {e}")
+
+    async def _score_with_titles(self, user_prompt: str, docs: List[TextDoc]) -> RerankScoreResponse:
+        """Score the chunks and, in the same call, each distinct document title (see README)."""
+        titles = [document_title(doc.metadata) for doc in docs]
+        distinct_titles = list(dict.fromkeys(t for t in titles if t))
+        scores = await self._async_call_reranker(user_prompt, [doc.text for doc in docs] + distinct_titles)
+
+        n = len(docs)
+        title_scores = {distinct_titles[item["index"] - n]: item["score"] for item in scores if item["index"] >= n}
+        chunk_scores = [item for item in scores if item["index"] < n]
+        best = {}
+        for item in chunk_scores:
+            i = item["index"]
+            if not titles[i]:
+                continue
+            metadata = docs[i].metadata or {}
+            # object_name is unique only within a bucket; a chunk without file information stands alone.
+            file_key = (metadata.get("file_id"), metadata.get("bucket_name"), metadata.get("filename") or metadata.get("object_name"))
+            if not any(file_key):
+                file_key = (i,)
+            if file_key not in best or item["score"] > best[file_key]["score"]:
+                best[file_key] = item
+        for item in best.values():
+            item["score"] = max(item["score"], title_scores.get(titles[item["index"]], 0.0))
+        return chunk_scores
 
     def _filter_top_n(self, top_n: int, data: RerankScoreResponse, score_threshold: float=None) -> RerankScoreResponse:
         """

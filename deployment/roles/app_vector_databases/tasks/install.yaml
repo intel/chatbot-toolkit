@@ -40,6 +40,26 @@
 - name: "app_vector_databases | Configure Redis-based vector store"
   when: vector_databases_vector_store == 'redis-cluster'
   block:
+    # REDIS_ACCEPT_LICENSE=Y skips the prompt (automation)
+    - name: "app_vector_databases | install | Ask the operator to accept the Redis license"
+      ansible.builtin.pause:
+        prompt: |
+          Redis {{ vector_databases_stores['redis-cluster'].image.tag }} is licensed under RSALv2 / SSPLv1 / AGPLv3 (https://redis.io/legal/licenses/).
+          Do you accept the Redis license terms? [Y/N]
+          Type Y to accept, N to decline. Press ENTER to confirm.
+      register: _app_vector_databases_redis_license_prompt
+      until: _app_vector_databases_redis_license_prompt.user_input is match('^[YyNn]$')
+      retries: 5
+      delay: 0
+      when: lookup('env', 'REDIS_ACCEPT_LICENSE') == ''
+
+    - name: "app_vector_databases | install | Abort if the Redis license is not accepted"
+      ansible.builtin.fail:
+        msg: "Redis license not accepted. Aborting installation."
+      when: >-
+        (_app_vector_databases_redis_license_prompt.user_input | default(lookup('env', 'REDIS_ACCEPT_LICENSE'))
+        | upper) != 'Y'
+
     - name: "app_vector_databases | Generate password for Redis"
       ansible.builtin.include_role:
         name: app_generate_password
@@ -142,7 +162,7 @@
 
     - name: "app_vector_databases | Set EULA accepted from env"
       ansible.builtin.set_fact:
-        mssql_eula_accept: 'Y'
+        mssql_eula_accept: "{{ mssql_eula_env | upper }}"
       when: not mssql_eula_need_prompt
 
     - name: "app_vector_databases | Ask the operator to accept the EULA"

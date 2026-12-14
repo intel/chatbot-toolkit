@@ -71,6 +71,7 @@ inference_models:
 # vector_databases_vector_store: "milvus"           # milvus | redis-cluster | redis | mssql | pgvector
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768         # auto-detected; override for unknown models
+# vector_databases_milvus_storage_size: "25Gi"   # Milvus PVC; see docs/configuration/configuration.md
 
 # --- Path overrides (paths inside the ext repo) ---
 deployment_dir: "{{ playbook_dir }}/../ext/chatbot-toolkit/deployment"

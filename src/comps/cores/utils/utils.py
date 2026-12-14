@@ -44,3 +44,11 @@ def sanitize_env(value: Optional[str]) -> Optional[str]:
     elif value.startswith('\'') and value.endswith('\''):
         value = value[1:-1]
     return value
+
+
+def document_title(metadata: Optional[dict]) -> str:
+    metadata = metadata or {}
+    if metadata.get("file_title"):
+        return metadata["file_title"]
+    name = metadata.get("filename") or metadata.get("object_name")
+    return os.path.splitext(os.path.basename(name))[0] if name else ""

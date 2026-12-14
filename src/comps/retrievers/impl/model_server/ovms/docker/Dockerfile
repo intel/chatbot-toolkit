@@ -1,4 +1,4 @@
-FROM openvino/model_server:2026.0
+FROM openvino/model_server:2026.5.0
 COPY --from=ghcr.io/astral-sh/uv:0.8.2 /uv /uvx /bin/
 
 ENV LANG=C.UTF-8
@@ -28,7 +28,7 @@ WORKDIR /home/user/
 COPY ./docker/pyproject.toml pyproject.toml
 COPY ./docker/uv.lock uv.lock
 RUN uv sync --locked --no-cache
-RUN rm -rf /home/ubuntu/.local/share/uv/python/cpython-3.11.13-linux-x86_64-gnu/lib/python3.11/site-packages/*
+RUN rm -rf /home/ovms/.local/share/uv/python/cpython-3.11.13-linux-x86_64-gnu/lib/python3.11/site-packages/*
 
 # Set the working directory and entrypoint
 WORKDIR /home/ovms/
