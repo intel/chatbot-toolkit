@@ -73,10 +73,10 @@ models:
     model_id: meta-llama/Llama-3.1-8B-Instruct
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 32Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Llama 3 13B Instruct (AWQ, repackaged by solidrust)
   # Named with the solidrust- prefix because the AWQ variant is not Meta's;
@@ -85,10 +85,10 @@ models:
     model_id: solidrust/Llama-3-13B-Instruct-v0.1-AWQ
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Mistral 7B Instruct v0.3 (AWQ, repackaged by solidrust)
   # Named with the solidrust- prefix because the AWQ variant is not Mistral's;
@@ -97,30 +97,30 @@ models:
     model_id: solidrust/Mistral-7B-Instruct-v0.3-AWQ
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 32Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Qwen3 14B
   - name: qwen3-14b
     model_id: Qwen/Qwen3-14B
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Qwen3 14B (AWQ)
   - name: qwen3-14b-awq
     model_id: Qwen/Qwen3-14B-AWQ
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.34.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # Embedding — BGE base English (768-dim)
   - name: bge-base-en
