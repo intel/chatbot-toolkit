@@ -1,0 +1,8 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+- name: "app_chat_history | Legacy store — select the claims of its StatefulSet"
+  ansible.builtin.set_fact:
+    _chat_history_legacy_claims: >-
+      {{ _chat_history_pvcs.resources | map(attribute='metadata.name')
+         | select('match', '^postgresql-data-' ~ chat_history_legacy_statefulset ~ '-[0-9]+$') | list }}

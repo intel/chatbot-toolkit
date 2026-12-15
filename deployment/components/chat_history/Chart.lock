@@ -1,6 +1,6 @@
 dependencies:
-- name: ferretdb
-  repository: file://../ferretdb
-  version: 0.1.9
-digest: sha256:2d2247642a52e1b73af18901e81be024e5f1ad4c41b000493c1ecc0bd8fe12a1
-generated: "2026-04-13T09:33:05.043624287Z"
+- name: postgresql
+  repository: file://../postgresql
+  version: 0.1.6
+digest: sha256:effa671f53d3b53c0b17a7c1e82c0e6a5746f057d438ea014d52681b3d9b394c
+generated: "2026-12-16T13:13:28.952257934+01:00"

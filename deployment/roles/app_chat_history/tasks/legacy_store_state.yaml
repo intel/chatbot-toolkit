@@ -1,0 +1,38 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# Leftovers may be deleted only with the finished-move mark: without it they may hold the only copy.
+- name: "app_chat_history | Legacy store — record whether it is there"
+  ansible.builtin.set_fact:
+    _chat_history_legacy_store: "{{ _chat_history_legacy_sts.resources | length > 0 }}"
+    _chat_history_legacy_moved: >-
+      {{ _chat_history_legacy_secret.resources | length > 0 and
+         chat_history_migration_done_annotation in (_chat_history_legacy_secret.resources[0].metadata.annotations | default({})) }}
+
+- name: "app_chat_history | Legacy store — stop when its StatefulSet is gone before the move"
+  ansible.builtin.fail:
+    msg: >-
+      The Secret {{ chat_history_legacy_secret_name }} of the earlier chat history store exists, but its
+      StatefulSet {{ chat_history_legacy_statefulset }} does not, and no move was recorded. Its volume claim
+      may hold the only copy of the conversations, so nothing is deleted. Bring the StatefulSet back (for
+      example by restoring the backup taken before the upgrade) and run the upgrade again.
+  when:
+    - not _chat_history_legacy_store | bool
+    - _chat_history_legacy_secret.resources | length > 0
+    - not _chat_history_legacy_moved | bool
+
+- name: "app_chat_history | Legacy store — stop when its Secret is gone"
+  ansible.builtin.fail:
+    msg: >-
+      The StatefulSet {{ chat_history_legacy_statefulset }} of the earlier chat history store exists, but its
+      Secret {{ chat_history_legacy_secret_name }} does not. That store cannot have started without its
+      Secret, so it holds no conversations of its own; this follows a rollback after a finished move, whose
+      conversations are in {{ chat_history_db_statefulset }}. Delete the StatefulSet and its volume claims
+      (postgresql-data-{{ chat_history_legacy_statefulset }}-*), then run the upgrade again.
+  when:
+    - _chat_history_legacy_store | bool
+    - _chat_history_legacy_secret.resources | length == 0
+
+- name: "app_chat_history | Legacy store — record leftovers of a finished move"
+  ansible.builtin.set_fact:
+    _chat_history_legacy_leftovers: "{{ not _chat_history_legacy_store | bool and _chat_history_legacy_moved | bool }}"

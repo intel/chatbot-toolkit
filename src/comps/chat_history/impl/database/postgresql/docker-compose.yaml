@@ -1,0 +1,35 @@
+# Copyright (C) 2024-2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+services:
+  postgresql:
+    image: postgres:16-alpine
+    container_name: chat-history-postgresql
+    ports:
+      - ${CHAT_HISTORY_POSTGRES_PORT:-5432}:5432
+    environment:
+      POSTGRES_USER: ${CHAT_HISTORY_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CHAT_HISTORY_POSTGRES_PASSWORD:?set CHAT_HISTORY_POSTGRES_PASSWORD in the .env file}
+      POSTGRES_DB: ${CHAT_HISTORY_DATABASE_NAME}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 12
+
+  chat_history_usvc:
+    build:
+      context: ../../../../../
+      dockerfile: ./comps/chat_history/impl/microservice/Dockerfile
+    container_name: chat_history-microservice
+    env_file: ../../microservice/.env
+    ipc: host
+    runtime: runc
+    network_mode: host
+    environment:
+      http_proxy: ${http_proxy}
+      https_proxy: ${https_proxy}
+      no_proxy: ${no_proxy}
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    restart: unless-stopped

@@ -1,0 +1,76 @@
+{#
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+#}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ chat_history_migration_job_name }}
+  namespace: {{ chat_history_namespace }}
+  labels:
+    app.kubernetes.io/name: {{ chat_history_migration_job_name }}
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: {{ chat_history_migration_job_deadline_seconds }}
+  template:
+    metadata:
+{% if istio_pod_annotations | default({}) | length > 0 %}
+      annotations: {{ istio_pod_annotations | to_json }}
+{% endif %}
+      labels:
+        app.kubernetes.io/name: {{ chat_history_migration_job_name }}
+    spec:
+      # Never: a failed pod stays, so the role can show its log; OnFailure pods are deleted at the backoff limit
+      restartPolicy: Never
+{% for key in ['securityContext', 'imagePullSecrets', 'nodeSelector', 'tolerations', 'affinity'] if _chat_history_pod_spec[key] is defined %}
+      {{ key }}: {{ _chat_history_pod_spec[key] | to_json }}
+{% endfor %}
+      containers:
+        - name: migrate
+          image: {{ _chat_history_container.image }}
+          imagePullPolicy: {{ _chat_history_container.imagePullPolicy | default('IfNotPresent') }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          command: ["python", "-m", "utils.migrate_documentdb"]
+          env:
+            - name: SOURCE_POSTGRES_HOST
+              value: "{{ chat_history_legacy_statefulset }}"
+            - name: SOURCE_POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ chat_history_legacy_secret_name }}
+                  key: POSTGRES_USER
+            - name: SOURCE_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ chat_history_legacy_secret_name }}
+                  key: POSTGRES_PASSWORD
+            - name: SOURCE_DATABASE_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ chat_history_legacy_secret_name }}
+                  key: POSTGRES_DB
+            - name: CHAT_HISTORY_POSTGRES_HOST
+              value: "{{ chat_history_db_statefulset }}"
+            - name: CHAT_HISTORY_POSTGRES_USER
+              value: "{{ chat_history_db_user }}"
+            - name: CHAT_HISTORY_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ chat_history_db_password_secret_name }}
+                  key: password
+            - name: CHAT_HISTORY_DATABASE_NAME
+              value: "{{ chat_history_db_name }}"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"

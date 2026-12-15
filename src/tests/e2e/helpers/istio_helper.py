@@ -43,7 +43,6 @@ TERMINATED_POD_PHASES = ("Succeeded", "Failed")  # no longer hold a kubelet pod 
 class ConnectionType(Enum):
     HTTP = "http"
     POSTGRESQL = "postgresql"
-    MONGODB = "mongodb"
     REDIS = "redis"
 
 
@@ -53,7 +52,6 @@ class ConnectionType(Enum):
 QUERY_CLIENTS = {
     ConnectionType.HTTP: "curl",
     ConnectionType.POSTGRESQL: "psql",
-    ConnectionType.MONGODB: "mongosh",
     ConnectionType.REDIS: "redis-cli",
 }
 
@@ -224,8 +222,6 @@ class TestPod():
             self.image = "redis:8.2.11"
         elif connection_type == ConnectionType.POSTGRESQL:
             self.image = "postgres:16-alpine"
-        elif connection_type == ConnectionType.MONGODB:
-            self.image = "mongo:5.0.6"
         elif connection_type == ConnectionType.HTTP:
             self.image = "python:3.11"
         else:
@@ -982,15 +978,6 @@ class IstioHelper:
                 '-c',
                 'echo "ts:$(date +%s.%N)"; echo; ' +
                 f"psql -h {host} -p {port} -U postgres >/dev/null 2>&1 || true"
-            ]
-        elif query_key.connection_type == ConnectionType.MONGODB:
-            host = query_key.endpoint.split(":")[0]
-            port = query_key.endpoint.split(":")[-1]
-            command = [
-                'sh',
-                '-c',
-                'echo "ts:$(date +%s.%N)"; echo; ' +
-                f"mongo --host {host} --port {port} --eval 'db.runCommand({{connectionStatus: 1}})' >/dev/null 2>&1 || true"
             ]
         else:
             logger.info(f"Error: unsupported connection type {query_key.connection_type} to {query_key.endpoint}")

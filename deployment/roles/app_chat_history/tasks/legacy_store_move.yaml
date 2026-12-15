@@ -1,0 +1,120 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+- name: "app_chat_history | Legacy store — wait for the new PostgreSQL"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ chat_history_db_statefulset }}"
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_new_sts
+  until: (_chat_history_new_sts.resources[0].status.readyReplicas | default(0)) >= 1
+  retries: 60
+  delay: 5
+
+- name: "app_chat_history | Legacy store — read the service image"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ chat_history_service_deployment }}"
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_deploy
+
+- name: "app_chat_history | Legacy store — delete an earlier migration Job"
+  kubernetes.core.k8s:
+    api_version: batch/v1
+    kind: Job
+    name: "{{ chat_history_migration_job_name }}"
+    namespace: "{{ chat_history_namespace }}"
+    state: absent
+    wait: true
+    delete_options:
+      propagationPolicy: Foreground
+
+- name: "app_chat_history | Legacy store — start the migration Job"
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'migrate-documentdb-job.yaml.j2') | from_yaml }}"
+  vars:
+    _chat_history_pod_spec: "{{ _chat_history_deploy.resources[0].spec.template.spec }}"
+    _chat_history_container: >-
+      {{ _chat_history_pod_spec.containers
+         | selectattr('name', 'equalto', chat_history_service_deployment) | first }}
+
+- name: "app_chat_history | Legacy store — wait for the migration Job"
+  kubernetes.core.k8s_info:
+    api_version: batch/v1
+    kind: Job
+    name: "{{ chat_history_migration_job_name }}"
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_job
+  until: >
+    (_chat_history_job.resources | length > 0) and
+    (((_chat_history_job.resources[0].status.succeeded | default(0)) >= 1) or
+     ((_chat_history_job.resources[0].status.conditions | default([]))
+        | selectattr('type', 'equalto', 'Failed')
+        | selectattr('status', 'equalto', 'True') | list | length > 0))
+  retries: "{{ (chat_history_migration_job_deadline_seconds | int) // 5 + 1 }}"
+  delay: 5
+  failed_when: false
+
+# A Job with retries leaves one pod per attempt; the log that counts is the newest attempt's
+- name: "app_chat_history | Legacy store — find the migration pods"
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Pod
+    namespace: "{{ chat_history_namespace }}"
+    label_selectors:
+      - "job-name={{ chat_history_migration_job_name }}"
+  register: _chat_history_job_pods
+  failed_when: false
+
+- name: "app_chat_history | Legacy store — pick the last attempt"
+  ansible.builtin.set_fact:
+    _chat_history_job_pod: >-
+      {{ ((_chat_history_job_pods.resources | default([]))
+          | sort(attribute='metadata.creationTimestamp') | last | default({})).metadata.name | default('') }}
+
+- name: "app_chat_history | Legacy store — read the migration log"
+  kubernetes.core.k8s_log:
+    name: "{{ _chat_history_job_pod }}"
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_job_log
+  failed_when: false
+  when: _chat_history_job_pod | length > 0
+
+- name: "app_chat_history | Legacy store — fail when the move did not finish"
+  ansible.builtin.fail:
+    msg: >-
+      Chat history was not moved out of the FerretDB store; it is left in place, and the chat history
+      service stays at zero replicas. Last output:
+      {{ (_chat_history_job_log.log_lines | default([]) | select | list)[-3:] | join(' | ') }}.
+      Inspect with: kubectl logs -n {{ chat_history_namespace }}
+      {{ ('pod/' ~ _chat_history_job_pod) if _chat_history_job_pod | length > 0
+         else ('job/' ~ chat_history_migration_job_name) }}.
+      Fix the cause and run the upgrade again. To return to 3.1 instead, tear down the chatbot layer,
+      install 3.1 and restore the backup taken before the upgrade; a helm rollback cannot recreate the
+      store's StatefulSet and Service, which the upgrade kept outside the release.
+  when: >
+    (_chat_history_job.resources | length == 0) or
+    (_chat_history_job.resources[0].status.succeeded | default(0)) < 1
+
+- name: "app_chat_history | Legacy store — report the move"
+  ansible.builtin.debug:
+    msg: "{{ _chat_history_job_log.log_lines | default([]) | select('search', 'chat history migration:') | list }}"
+
+- name: "app_chat_history | Legacy store — record the finished move"
+  kubernetes.core.k8s:
+    state: patched
+    api_version: v1
+    kind: Secret
+    name: "{{ chat_history_legacy_secret_name }}"
+    namespace: "{{ chat_history_namespace }}"
+    # Built as an expression: keys of a YAML mapping are not templated.
+    definition: "{{ {'metadata': {'annotations': {chat_history_migration_done_annotation: 'true'}}} }}"
+
+- name: "app_chat_history | Legacy store — remove it"
+  ansible.builtin.include_tasks: legacy_store_cleanup.yaml
+
+- name: "app_chat_history | Legacy store — start the service"
+  ansible.builtin.include_tasks: helm_release.yaml

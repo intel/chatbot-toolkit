@@ -4,7 +4,7 @@ Part of the Intel® Chatbot Toolkit ecosystem.
 
 ## 🔍 Overview
 
-The Intel® Chatbot Toolkit Chat History Microservice provides persistent storage and retrieval of chat conversations using MongoDB as the backend database. This microservice enables applications to maintain conversation history, allowing users to access previous interactions and continue conversations seamlessly. The service supports creating, retrieving, updating, and deleting chat conversations with proper user authentication and authorization.
+The Intel® Chatbot Toolkit Chat History Microservice provides persistent storage and retrieval of chat conversations using PostgreSQL as the backend database. This microservice enables applications to maintain conversation history, allowing users to access previous interactions and continue conversations seamlessly. The service supports creating, retrieving, updating, and deleting chat conversations with proper user authentication and authorization.
 
 ## 🔗 Related Components
 

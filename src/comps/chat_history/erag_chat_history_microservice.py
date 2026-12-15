@@ -26,8 +26,11 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "impl/microservice/.env"))
 logger = get_erag_logger(f"{__file__.split('comps/')[1].split('/', 1)[0]}_microservice")
 change_erag_logger_level(logger, log_level=os.getenv("ERAG_LOGGER_LEVEL", "INFO"))
 
-erag_connector = EragChatHistoryConnector(sanitize_env(os.getenv("CHAT_HISTORY_MONGO_HOST")),
-                                          sanitize_env(os.getenv("CHAT_HISTORY_MONGO_PORT")),
+erag_connector = EragChatHistoryConnector(sanitize_env(os.getenv("CHAT_HISTORY_POSTGRES_HOST", "127.0.0.1")),
+                                          sanitize_env(os.getenv("CHAT_HISTORY_POSTGRES_PORT", "5432")),
+                                          sanitize_env(os.getenv("CHAT_HISTORY_POSTGRES_USER", "chat_history")),
+                                          os.getenv("CHAT_HISTORY_POSTGRES_PASSWORD"),
+                                          sanitize_env(os.getenv("CHAT_HISTORY_DATABASE_NAME", "chat_history")),
                                           )
 
 

@@ -78,3 +78,14 @@ labels:
 
 {{- $defaultValues | toYaml }}
 {{- end -}}
+
+{{- define "chat-history.postgresqlEnv" -}}
+- name: CHAT_HISTORY_POSTGRES_HOST
+  value: "{{ .Values.postgresql.fullnameOverride }}"
+- name: CHAT_HISTORY_POSTGRES_PORT
+  value: "5432"
+- name: CHAT_HISTORY_DATABASE_NAME
+  value: "{{ .Values.postgresql.auth.database }}"
+- name: CHAT_HISTORY_POSTGRES_USER
+  value: "{{ .Values.postgresql.auth.username }}"
+{{- end }}

@@ -60,10 +60,10 @@ data_consistency_vdb_port: 6379
 #     the counting query are stated here. ---
 data_consistency_postgresql_container: "postgresql"
 data_consistency_postgresql_port: 5432
-data_consistency_chat_history_statefulset: "{{ chat_history_helm_release_name }}-mongodb-postgresql"
-# The service's own names, fixed in its code: db_name in src/comps/chat_history/utils/erag_chat_history.py,
-# the collection in utils/documents.py.
-data_consistency_chat_history_count_sql: >-
+# The service's own names, fixed in its code: TABLE in src/comps/chat_history/utils/erag_chat_history.py,
+# SOURCE_DB and SOURCE_COLLECTION of release 3.1 in utils/migrate_documentdb.py.
+data_consistency_chat_history_count_sql: "SELECT count(*) FROM chat_histories;"
+data_consistency_chat_history_legacy_count_sql: >-
   SELECT count(*) FROM documentdb_api.collection('CHAT_HISTORY', 'chat_history_collection');
 data_consistency_edp_statefulset: "{{ edp_helm_release_name }}-postgresql"
 data_consistency_edp_secret_name: "edp-postgresql-secret"
@@ -85,7 +85,12 @@ vector_databases_vector_store: "milvus"                # app_vector_databases (m
 chat_history_enabled: false                            # app_chat_history
 chat_history_namespace: "chat-history"                 # app_chat_history
 chat_history_helm_release_name: "chat-history"         # app_chat_history
-chat_history_db_password_secret_name: "mongo-database-secret"  # app_chat_history
+chat_history_db_password_secret_name: "chat-history-postgresql-secret"  # app_chat_history
+chat_history_db_statefulset: "chat-history-postgresql"  # app_chat_history
+chat_history_db_user: "chat_history"                   # app_chat_history
+chat_history_db_name: "chat_history"                   # app_chat_history
+chat_history_legacy_statefulset: "chat-history-mongodb-postgresql"  # app_chat_history
+chat_history_legacy_secret_name: "mongo-database-secret"  # app_chat_history
 edp_enabled: false                                     # app_edp
 edp_namespace: "edp"                                   # app_edp
 edp_helm_release_name: "edp"                           # app_edp
