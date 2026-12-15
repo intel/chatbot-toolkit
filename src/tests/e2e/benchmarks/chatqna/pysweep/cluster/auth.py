@@ -2,20 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import logging
-import os
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 
 import kr8s
 import requests
 import urllib3
-import yaml
 from kr8s.objects import APIObject
 
 from tests.e2e.helpers.k8s_helper import K8sHelper
 from tests.e2e.helpers.keycloak_helper import KeycloakHelper
-from tests.e2e.validation.buildcfg import cfg
 from tests.e2e.validation.constants import (
     CHATQNA_NAMESPACE,
     FINGERPRINT_NAMESPACE,
@@ -25,17 +21,11 @@ from tests.e2e.validation.constants import (
     VITE_KEYCLOAK_REALM,
 )
 
-from ..provenance.paths import deploy_roots, is_dir, is_file
+from . import deployment
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
-
-BUILD_CONFIG_DIR_ENV_VAR = "PYSWEEP_BUILD_CONFIG_DIR"
-BUILD_CONFIG_FALLBACKS = tuple(str(root / "env" / "local") for root in deploy_roots())
-# Same files and order as tests/e2e/conftest.py; later files win.
-BUILD_CONFIG_FILES = ("global_config.yaml", "config.chatbot.yaml", "config.inference.yaml")
-
 
 # Arbitrary; only has to outlast one run.
 SWEEP_TOKEN_LIFESPAN_S = 3600
@@ -46,10 +36,6 @@ KEYCLOAK_ADMIN_TIMEOUT = 30
 
 class AccessError(Exception):
     """Raised when a required cluster permission is missing or the API is unreachable."""
-
-
-class BuildConfigError(Exception):
-    """Raised when the installed environment's build configuration cannot be loaded."""
 
 
 class KeycloakConfigError(Exception):
@@ -94,7 +80,13 @@ REQUIRED_ACCESS = [
         "create", "pods/portforward", FINGERPRINT_NAMESPACE,
         reason="port-forward the fingerprint API",
     ),
-    RequiredAccess("get", "secrets", KEYCLOAK_NAMESPACE, reason="Keycloak admin password for token minting"),
+    RequiredAccess("get", "secrets", KEYCLOAK_NAMESPACE,
+                   reason="Keycloak admin password and the ChatbotToolkit users' credentials for token minting"),
+    RequiredAccess("get", "httproutes", KEYCLOAK_NAMESPACE, group="gateway.networking.k8s.io",
+                   reason="the deployment's domain, from the keycloak.<domain> route"),
+    RequiredAccess("get", "deployments", "edp", group="apps", reason="whether EDP is deployed and Ready"),
+    RequiredAccess("get", "configmaps", "edp", reason="whether EDP uploads need a bearer token"),
+    RequiredAccess("list", "statefulsets", "seaweedfs", group="apps", reason="EDP's storage type"),
 ]
 
 
@@ -163,67 +155,21 @@ class KubernetesAccess:
         return results
 
 
-def build_config_dir() -> Path:
-    configured = os.getenv(BUILD_CONFIG_DIR_ENV_VAR)
-    if configured:
-        path = Path(configured)
-        if not is_dir(path):
-            raise BuildConfigError(
-                f"{BUILD_CONFIG_DIR_ENV_VAR}={configured!r} is not a directory."
-            )
-        return path
+class SecretKeycloakHelper(KeycloakHelper):
+    """KeycloakHelper reading the ChatbotToolkit users' credentials from the cluster, not a local file."""
 
-    for candidate in BUILD_CONFIG_FALLBACKS:
-        path = Path(candidate)
-        if is_dir(path):
-            return path
-
-    raise BuildConfigError(
-        "Cannot find the deployment's build configuration directory. Set "
-        f"{BUILD_CONFIG_DIR_ENV_VAR} to the env/<name>/ directory holding "
-        f"{list(BUILD_CONFIG_FILES)}; tried {list(BUILD_CONFIG_FALLBACKS)}."
-    )
-
-
-def load_build_config(directory: str | Path | None = None) -> dict:
-    """Load the deployment's config into the shared ``cfg`` dict the helpers read, and return it."""
-    resolved = Path(directory) if directory is not None else build_config_dir()
-
-    loaded: list[str] = []
-    for filename in BUILD_CONFIG_FILES:
-        path = resolved / filename
-        if not is_file(path):
-            continue
-        try:
-            content = yaml.safe_load(path.read_text())
-        except OSError as exc:
-            raise BuildConfigError(f"Cannot read '{path}': {exc}") from exc
-        except yaml.YAMLError as exc:
-            raise BuildConfigError(f"'{path}' is not valid YAML: {exc}") from exc
-        if content:
-            cfg.update(content)
-            loaded.append(filename)
-
-    if not loaded:
-        raise BuildConfigError(
-            f"No build configuration found in '{resolved}' (looked for "
-            f"{list(BUILD_CONFIG_FILES)})."
-        )
-    if not cfg.get("base_domain_name"):
-        raise BuildConfigError(
-            f"Build configuration in '{resolved}' has no 'base_domain_name'; the "
-            "deployment's domain is needed to reach its APIs."
-        )
-    logger.debug("Loaded build configuration from %s: %s", resolved, loaded)
-    return cfg
+    def get_credentials(self, credentials_file):
+        if credentials_file:
+            return super().get_credentials(credentials_file)
+        return deployment.chattool_credentials()
 
 
 def keycloak_helper(
     credentials_file: str | None = None, k8s_helper: K8sHelper | None = None
 ) -> KeycloakHelper:
-    """Build the KeycloakHelper, loading ``cfg`` first since its constructor reads it."""
-    load_build_config()
-    return KeycloakHelper(credentials_file, k8s_helper or K8sHelper())
+    """Build the KeycloakHelper, discovering the deployment first since its constructor reads ``cfg``."""
+    deployment.deployment_config()
+    return SecretKeycloakHelper(credentials_file, k8s_helper or K8sHelper())
 
 
 def _client_url(helper: KeycloakHelper) -> str:

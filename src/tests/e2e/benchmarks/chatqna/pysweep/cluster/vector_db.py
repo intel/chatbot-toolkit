@@ -66,9 +66,9 @@ def edp_client():
 
 
 def edp_enabled() -> bool:
-    from .auth import load_build_config
+    from .deployment import deployment_config
 
-    return bool(load_build_config().get("edp_enabled"))
+    return deployment_config().edp_enabled
 
 
 def observed_settings(edp, **wait) -> dict[str, int]:

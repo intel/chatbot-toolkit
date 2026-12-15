@@ -36,6 +36,10 @@ USER_AGENT = "pysweep-seed/1.0 (ChatQnA benchmark vector DB seeding)"
 WIKI_BATCH = 2
 
 
+# Above this factor of the target a reused DB is clearly not what the config asks for.
+OVERSHOOT_WARNING = 1.5
+
+
 class SeedError(Exception):
     """The vector DB could not be seeded to the requested size."""
 
@@ -146,9 +150,19 @@ def seed(
         return wait_until_idle(edp, sleep=sleep, clock=clock)
 
     state = wait()
-    logger.info("Vector DB holds %d vectors in %d file(s); seeding to %d.", state.vectors, len(state.files), num_vectors)
     if state.vectors >= num_vectors:
+        logger.info(
+            "Vector DB already holds %d vectors in %d file(s), at least the target of %d; nothing to seed.",
+            state.vectors, len(state.files), num_vectors,
+        )
+        if state.vectors > OVERSHOOT_WARNING * num_vectors:
+            logger.warning(
+                "The vector DB holds %.1fx the requested %d vectors (seeding never removes any): runs record "
+                "requested %d and observed %d. Empty it with ../prepare_cleanup_vectors.sh to test %d.",
+                state.vectors / num_vectors, num_vectors, num_vectors, state.vectors, num_vectors,
+            )
         return state
+    logger.info("Vector DB holds %d vectors in %d file(s); seeding to %d.", state.vectors, len(state.files), num_vectors)
 
     for path in documents():
         if path.name not in state.files:

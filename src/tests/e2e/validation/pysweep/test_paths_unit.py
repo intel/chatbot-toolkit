@@ -6,13 +6,7 @@ from pathlib import Path
 import allure
 import pytest
 
-from tests.e2e.benchmarks.chatqna.pysweep.cluster import auth
 from tests.e2e.benchmarks.chatqna.pysweep.provenance import paths
-from tests.e2e.benchmarks.chatqna.pysweep.cluster.auth import (
-    BUILD_CONFIG_FILES,
-    BuildConfigError,
-    build_config_dir,
-)
 
 
 @allure.feature("pysweep")
@@ -42,36 +36,3 @@ def test_an_unreadable_path_counts_as_absent(monkeypatch, probe):
 
     monkeypatch.setattr(Path, "stat", denied)
     assert probe(Path("/root/ai-solutions/env/local")) is False
-
-
-@allure.feature("pysweep")
-def test_build_config_dir_skips_an_unreadable_fallback(monkeypatch, tmp_path):
-    readable = tmp_path / "env" / "local"
-    readable.mkdir(parents=True)
-    unreadable = Path("/root/ai-solutions/env/local")
-    real_stat = Path.stat
-
-    def stat(self, *args, **kwargs):
-        if self == unreadable:
-            raise PermissionError(13, "Permission denied", str(self))
-        return real_stat(self, *args, **kwargs)
-
-    monkeypatch.delenv(auth.BUILD_CONFIG_DIR_ENV_VAR, raising=False)
-    monkeypatch.setattr(Path, "stat", stat)
-    monkeypatch.setattr(auth, "BUILD_CONFIG_FALLBACKS", (str(unreadable), str(readable)))
-    assert build_config_dir() == readable
-
-
-@allure.feature("pysweep")
-def test_no_build_config_dir_anywhere_is_an_error(monkeypatch):
-    monkeypatch.delenv(auth.BUILD_CONFIG_DIR_ENV_VAR, raising=False)
-    monkeypatch.setattr(auth, "BUILD_CONFIG_FALLBACKS", ())
-    with pytest.raises(BuildConfigError, match="Cannot find"):
-        build_config_dir()
-
-
-@allure.feature("pysweep")
-def test_build_config_files_match_the_e2e_suite():
-    conftest = (paths.REPO_ROOT / "src" / "tests" / "e2e" / "conftest.py").read_text()
-    for filename in BUILD_CONFIG_FILES:
-        assert f'"{filename}"' in conftest, filename

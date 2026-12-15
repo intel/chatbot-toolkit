@@ -16,6 +16,8 @@ import pytest
 import yaml
 
 from tests.e2e.benchmarks.chatqna.pysweep import pysweep_bench as psb
+from tests.e2e.benchmarks.chatqna.pysweep.cluster import deployment
+from tests.e2e.benchmarks.chatqna.pysweep.cluster.deployment import DeploymentConfig
 from tests.e2e.benchmarks.chatqna.pysweep.properties.base import (
     Plane,
     Property,
@@ -61,11 +63,26 @@ HARDWARE = {
 METADATA = {"commit_info": COMMIT, "hardware": HARDWARE}
 
 
+DEPLOYMENT = DeploymentConfig(
+    "box.example", False, False, "seaweedfs",
+    {"base_domain_name": "cluster", "edp_enabled": "cluster", "edp_rbac_enabled": "cluster", "edp_storage_type": "cluster"},
+)
+
+
+@contextmanager
+def _no_runtime_restore(config, fingerprint_client):
+    yield psb.RestoreOutcome()
+
+
 @pytest.fixture(autouse=True)
 def _committed_checkout(monkeypatch):
     # CI checks out without git, so no test may depend on the real repository.
     monkeypatch.setattr(psb, "collect_metadata", lambda: json.loads(json.dumps(METADATA)))
     monkeypatch.setattr(psb, "edp_enabled", lambda: False)
+    # No cluster in unit tests: discovery, the token check and the runtime restore have their own tests.
+    monkeypatch.setattr(deployment, "deployment_config", lambda: DEPLOYMENT)
+    monkeypatch.setattr(psb, "credentials_verify", lambda benchmark_args: None)
+    monkeypatch.setattr(psb, "runtime_settings_restored", _no_runtime_restore)
 
 
 def _sweep(**sections):
@@ -348,7 +365,7 @@ def test_sweep_writes_one_summary_row_per_run(monkeypatch, tmp_path):
 
     document = json.loads((tmp_path / "out" / results.RESULTS_FILE_NAME).read_text())
     assert document["schema_version"] == results.SCHEMA_VERSION
-    assert document["metadata"] == METADATA
+    assert document["metadata"] == {**METADATA, "deployment": DEPLOYMENT.provenance()}
     assert [run["run"]["index"] for run in document["runs"]] == ["1.1", "1.2", "2.1", "2.2"]
     requested = document["runs"][0]["settings"]["requested"]
     assert requested["llms"] == {"max_new_tokens": 128}
@@ -553,9 +570,8 @@ def _fake_keycloak(monkeypatch, domain="box.example"):
         def access_token(self):
             return f"token-{next(minted)}"
 
-    monkeypatch.setattr(
-        auth, "load_build_config", lambda: {"base_domain_name": domain}
-    )
+    monkeypatch.setattr(deployment, "deployment_config",
+                        lambda: DeploymentConfig(domain, False, False, "seaweedfs", {}))
     monkeypatch.setattr(auth, "keycloak_helper", _Helper)
 
     # Record the lifespan override instead of calling the Keycloak admin API.
@@ -836,7 +852,7 @@ def test_summary_records_the_declared_path_not_the_resolved_one(monkeypatch, tmp
 
 @allure.feature("pysweep")
 def test_preflight_returns_the_commit_the_results_are_attributed_to():
-    assert psb.preflight_check(load_config(_client())) == METADATA
+    assert psb.preflight_check(load_config(_client())) == {**METADATA, "deployment": DEPLOYMENT.provenance()}
 
 
 @allure.feature("pysweep")
@@ -964,7 +980,7 @@ def test_preflight_runs_once_for_the_whole_sweep(monkeypatch, tmp_path):
 
     calls = []
 
-    def counting_preflight(config, metadata=True):
+    def counting_preflight(config, metadata=True, benchmark_args=()):
         calls.append(len(fake.calls))
         return METADATA
 

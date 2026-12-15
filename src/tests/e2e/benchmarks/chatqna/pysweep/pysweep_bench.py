@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -117,6 +118,40 @@ def apply_combination(
     return snapshot
 
 
+@dataclass
+class RestoreOutcome:
+    ok: bool = True
+
+
+@contextmanager
+def runtime_settings_restored(config: SweepConfig, fingerprint_client: FingerprintClient):
+    """Yield a RestoreOutcome; put every runtime-API knob the sweep sets back to its value before the sweep."""
+    outcome = RestoreOutcome()
+    originals = []
+    for path, property_cls, _ in config.iter_settings():
+        if property_cls.plane != Plane.RUNTIME_API:
+            continue
+        prop = property_cls(fingerprint_client)
+        try:
+            originals.append((path, prop, prop.read()))
+        except PropertyReadError as exc:
+            raise SweepError(f"{path}: cannot record the value to restore after the sweep: {exc}") from exc
+    if originals:
+        logger.info("Restored after the sweep: %s.", ", ".join(f"{path}={value!r}" for path, _, value in originals))
+    try:
+        yield outcome
+    finally:
+        for path, prop, value in originals:
+            try:
+                prop.apply(value)
+                prop.wait_until_ready(value)
+            except Exception as exc:  # noqa: BLE001
+                outcome.ok = False
+                logger.error("Could not restore %s to %r: %s; set it back by hand.", path, value, exc)
+        if originals and outcome.ok:
+            logger.info("Restored %s.", ", ".join(f"{path}={value!r}" for path, _, value in originals))
+
+
 def resolve_tokenizer() -> str:
     """Return the HF tokenizer of the observed served model."""
     try:
@@ -173,6 +208,16 @@ def result_file_name(
         if part
     )
     return f"bench_{slug or fallback}.result.csv"
+
+
+# benchmark.py writes none: Jenkins' perf-e2e parsing reads its files positionally.
+CSV_HEADER = "input_tokens,output_tokens,ttft_s,e2e_s,error,status_code\n"
+
+
+def add_csv_header(output_file) -> None:
+    path = Path(output_file)
+    if path.exists():
+        path.write_text(CSV_HEADER + path.read_text())
 
 
 def count_result_rows(output_file) -> int:
@@ -232,6 +277,39 @@ def question_file_verify(config: SweepConfig) -> None:
         logger.debug("Preflight: question_file '%s' -> %s", value, path)
 
 
+def deployment_verify() -> None:
+    """Raise PreflightError unless the deployment's domain and EDP state can be read from the cluster."""
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster.deployment import DeploymentDiscoveryError, deployment_config
+
+    try:
+        deployment_config()
+    except DeploymentDiscoveryError as exc:
+        raise PreflightError(f"deployment: {exc}") from exc
+
+
+def credentials_verify(benchmark_args: list[str]) -> None:
+    """Raise PreflightError unless pysweep can mint a Keycloak user token (skipped when -b is given)."""
+    if "-b" in benchmark_args:
+        return
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster.auth import keycloak_helper
+    from tests.e2e.validation.constants import VITE_KEYCLOAK_REALM
+
+    try:
+        helper = keycloak_helper()
+    except Exception as exc:  # noqa: BLE001
+        raise PreflightError(f"Keycloak: cannot set up token minting ({type(exc).__name__}: {exc}).") from exc
+    try:
+        helper.access_token
+    except Exception as exc:  # noqa: BLE001
+        raise PreflightError(
+            f"Keycloak: cannot get a user token for {helper.chattool_admin_username!r} in realm "
+            f"{VITE_KEYCLOAK_REALM} ({type(exc).__name__}: {exc}). Check that the account exists, that its password "
+            "matches the Secret keycloak/chattool-credentials, and that it has no pending required action such as "
+            "UPDATE_PASSWORD ('Account is not fully set up'); or pass a bearer file with -b after '--'."
+        ) from exc
+    logger.info("Preflight: Keycloak issues user tokens for %s.", helper.chattool_admin_username)
+
+
 def metadata_verify(enabled: bool) -> dict | None:
     """Raise PreflightError unless every piece of the results' metadata can be collected; return it."""
     if not enabled:
@@ -241,6 +319,9 @@ def metadata_verify(enabled: bool) -> dict | None:
         metadata = collect_metadata()
     except MetadataError as exc:
         raise PreflightError(f"metadata: {exc}") from exc
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster.deployment import deployment_config
+
+    metadata["deployment"] = deployment_config().provenance()
     commit, cpu = metadata["commit_info"], metadata["hardware"]["cpu"]
     logger.info(
         "Preflight: results are attributed to %s on %s (%s), measured on %s (%s).",
@@ -259,18 +340,20 @@ def pre_bench_verify(config: SweepConfig) -> None:
                 raise PreflightError(f"pre_bench.{NUM_VECTORS} needs {path}, which does not exist.")
 
 
-def preflight_check(config: SweepConfig, metadata: bool = True) -> dict | None:
+def preflight_check(config: SweepConfig, metadata: bool = True, benchmark_args: list[str] = ()) -> dict | None:
     """Run every preflight check; return the results' metadata, if collected."""
     question_file_verify(config)
+    deployment_verify()
     pre_bench_verify(config)
+    credentials_verify(list(benchmark_args))
     return metadata_verify(metadata)
 
 
 def chatqna_url() -> str:
-    """Return the ChatQNA URL on the deployment's base_domain_name."""
-    from tests.e2e.benchmarks.chatqna.pysweep.cluster.auth import load_build_config
+    """Return the ChatQNA URL on the domain discovered from the cluster (or --domain)."""
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster.deployment import deployment_config
 
-    return f"https://{load_build_config()['base_domain_name']}{CHATQNA_PATH}"
+    return f"https://{deployment_config().base_domain_name}{CHATQNA_PATH}"
 
 
 class ProvisionedArgv(list):
@@ -370,6 +453,20 @@ def parse_args(argv=None):
             "missing. WARNING: the previous sweep's outputs there are DELETED before "
             f"this one starts (default: {DEFAULT_SUMMARIES_DIR})."
         ),
+    )
+    parser.add_argument(
+        "--domain",
+        help=(
+            "The deployment's domain (ChatQnA, Keycloak and EDP live under it). Default: read "
+            "from the keycloak.<domain> HTTPRoute; set it when this machine reaches the cluster "
+            "under another name."
+        ),
+    )
+    parser.add_argument(
+        "--edp",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Whether EDP is deployed. Default: read from the cluster (the edp-backend Deployment).",
     )
     parser.add_argument(
         "benchmark_args",
@@ -476,6 +573,7 @@ def run_client_combination(
     error, output_file = benchmark.run_benchmark(bench_args, output_file=output_file)
 
     rows = count_result_rows(output_file)
+    add_csv_header(output_file)
     if rows == 0:
         logger.error(
             "%s produced NO result rows in %s "
@@ -497,7 +595,10 @@ def main(argv=None):
     config = load_config(args.sweep)
     bench_argv = resolve_benchmark_argv(config, args.benchmark_args)
 
-    metadata = preflight_check(config, run_config.metadata)
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster import deployment
+
+    deployment.configure(domain=args.domain, edp=args.edp)
+    metadata = preflight_check(config, run_config.metadata, args.benchmark_args)
 
     deployment_combinations = config.deployment_combinations()
     client_combinations = config.client_combinations()
@@ -517,7 +618,8 @@ def main(argv=None):
         len(deployment_combinations), len(client_combinations), total,
     )
     overall_error = 0
-    with provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv:
+    with runtime_settings_restored(config, fingerprint_client) as runtime_restore, \
+            provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv:
         for index, combination in enumerate(deployment_combinations, start=1):
             desired = {s.path: s.value for s in combination}
             logger.info(
@@ -575,7 +677,7 @@ def main(argv=None):
     logger.info(
         "Sweep results (%d run(s)) written to %s", len(sweep_results.runs), sweep_results.write()
     )
-    return overall_error
+    return overall_error or (0 if runtime_restore.ok else 1)
 
 
 if __name__ == "__main__":

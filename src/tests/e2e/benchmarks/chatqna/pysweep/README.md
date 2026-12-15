@@ -24,7 +24,8 @@ environment gotchas.
 | `client_args.py` | Adapter mirroring `benchmark.py`'s CLI options as sweep knobs. Not properties — no plane, nothing to apply or read back; see below. |
 | `pre_bench/` | Done once before the first run: `run_pre_bench()` in `__init__.py`, and `seed.py`, which loads the vector DB through EDP up to `pre_bench.edp.vector_db.num_vectors`. |
 | `properties/` | Deployment knobs: `base.py` (the `Property` interface and `Plane` enum) and one module per knob, e.g. `max_tokens.py` (`MaxNewTokens`, LLM `max_new_tokens`, Runtime-API plane). |
-| `cluster/auth.py` | `KubernetesAccess` (side-effect-free RBAC preflight via `SelfSubjectAccessReview`), `load_build_config()` (the installed environment's config), `keycloak_helper()` (the maintained `KeycloakHelper`, for user tokens) and `client_token_lifespan()` (a sweep-long access-token lifespan for the UI client, restored afterwards). |
+| `cluster/deployment.py` | Reads the deployment from the cluster the kubeconfig points at: the domain (the `keycloak.<domain>` HTTPRoute), whether EDP is deployed (`edp-backend` Ready) and how its uploads authenticate (`edp-configmap`, SeaweedFS), and the ChatbotToolkit users' credentials (Secret `keycloak/chattool-credentials`). `--domain` / `--edp` override; every run's `metadata.deployment` records each value and whether it came from the cluster or an override. |
+| `cluster/auth.py` | `KubernetesAccess` (side-effect-free RBAC preflight via `SelfSubjectAccessReview`), `keycloak_helper()` (the maintained `KeycloakHelper`, for user tokens, with its credentials from the Secret) and `client_token_lifespan()` (a sweep-long access-token lifespan for the UI client, restored afterwards). |
 | `cluster/fingerprint.py` | `system_fingerprint` client. `HelperFingerprintClient` adapts the suite's `FingerprintApiHelper`; `PortForwardTransport` / `IngressTransport` cover deployments the helper can't reach. |
 | `cluster/served_model.py` | `ServedModel`: reads the model the pipeline is **observed** to generate with, out of the running `llm-usvc` pods. Not a knob — the runner uses it to pick the benchmark's tokenizer. |
 | `cluster/vector_db.py` | Reads the vector DB's state from EDP (ingested vectors, files in progress); every run records the observed count as `settings.observed.edp.vector_db.num_vectors`. |
@@ -201,6 +202,8 @@ There are two separate configs:
 |---|---|---|
 | `--sweep` (required) | `configs/sweep.yaml` | **What to vary** — the knobs and their values; expands into combinations. |
 | `--config` (optional) | `configs/general.yaml` | **How to run** — harness behaviour; never expands into combinations. |
+| `--domain` (optional) | — | The deployment's domain; default: read from the cluster. Set it when this machine resolves the cluster under another name (split DNS). |
+| `--edp` / `--no-edp` (optional) | — | Whether EDP is deployed; default: read from the cluster. |
 
 `--summaries` (optional, default `./results`) is the **directory** a sweep writes
 into — see "Where the results go" below. It is cleared of the previous sweep's
@@ -231,9 +234,12 @@ pysweep provisions the things the raw `benchmark.py` makes you prepare by hand:
 
 | Previously manual | Now |
 |---|---|
-| Look up the ChatQNA URL and pass `-s` | With no `-s`, targets `https://<base_domain_name>/api/v1/chatqna`, the domain read from the installed environment's build config. |
+| Look up the ChatQNA URL and pass `-s` | With no `-s`, targets `https://<domain>/api/v1/chatqna`, the domain read from the cluster's `keycloak.<domain>` HTTPRoute, or `--domain` when this machine reaches the cluster under another name. |
+| Find the users' passwords in `default_credentials.txt` on the install host | Read from the Secret `keycloak/chattool-credentials` the Keycloak configurator writes; the preflight mints one token, so a wrong password or a pending required action fails before anything is applied. |
 | Generate a UAT and pass `-b uat.txt`, or every worker logs `no bearer, quitting` | With no `-b`, mints one distinct Keycloak user token per worker (for the widest concurrency in the sweep) into a temporary bearer file. The tokens are re-minted before every run, and for the duration of the sweep the UI client's access-token lifespan is set to 1h (`SWEEP_TOKEN_LIFESPAN_S`, an arbitrary value that only has to outlast one run; the realm default of 5 min does not), then restored. A supplied `-b` is never re-minted, so its tokens must outlive the whole sweep. |
 | Results of each combination overwrote one another (same timestamped CSV) | Each run writes `per_case_results/bench_<knob>-<value>_..._<clientknob>-<value>.result.csv`. |
+| Knobs the sweep changed stayed changed afterwards | The runtime knobs (`llms.max_new_tokens`, …) are read before the first combination and set back after the sweep, also when it fails; a failed restore makes the sweep exit non-zero. |
+| Per-request CSVs had no header | `per_case_results/*.csv` start with `input_tokens,output_tokens,ttft_s,e2e_s,error,status_code`. `benchmark.py` itself still writes none, since the Jenkins benchmark parsing reads its files by position. |
 | An unreachable endpoint still exited `0` with an empty CSV | A run that records **zero** result rows is reported as a failure (non-zero exit). |
 | Load parameters lived only in whatever shell command produced the CSV | Declared in `--sweep` and logged per run alongside the observed deployment state. |
 | Comparing runs meant `parse.py` over a directory of headerless CSVs, with the configuration recoverable only from filenames | One `results.json` with a record per run (settings, KPIs, the commit that produced it), and the same records as dotted-column rows in `benchmark_summary_results.csv`. |
@@ -357,7 +363,7 @@ results:
 | `tpot_s` | Time per output token: `(e2e - ttft) / (output_tokens - 1)`. The first token is excluded from both sides; `parse.py` divides by `output_tokens`. |
 | `e2e_s` | Request sent to the end of the stream. |
 | `input_tokens`, `output_tokens` | Counted client-side with the run's tokenizer; input is the question only, not the full prompt. |
-| `throughput` | Per declared `client.duration`. |
+| `throughput` | Requests (and their output tokens) completed within the run's window, divided by the declared `client.duration`. `benchmark.py` measures over exactly that window: users start sending at its start and stop at its end, and requests still in flight then are waited for but not recorded. A run's wall time is longer (process start, tokenizer load, that wait), so dividing by it would be wrong. The first `client.warmup_requests` per user use window time but are not counted, so the value is slightly low, never high. |
 
 Percentiles are linearly interpolated (numpy's default), like `parse.py`.
 
@@ -387,7 +393,9 @@ fingerprint transport is chosen by `PYSWEEP_FINGERPRINT_TRANSPORT` (see below).
 These are environment facts, not steps to run:
 
 - **A kubeconfig** the process can find (`~/.kube/config` or `KUBECONFIG`), with
-  the RBAC in `REQUIRED_ACCESS`. Everything else is derived from the cluster.
+  the RBAC in `REQUIRED_ACCESS`. The deployment's settings (domain, EDP, user
+  credentials) are read from the cluster it points at, not from `env/` files, so a
+  copied, edited or stale `env/` directory cannot mislabel the results.
 - **`PYTHONPATH=src`** so the `tests.e2e...` absolute imports resolve.
 - **The served model's tokenizer** must be loadable, since pysweep counts tokens
   with it (see above). Gated repos (e.g. `meta-llama/Llama-3.1-8B-Instruct`) need
@@ -422,6 +430,8 @@ In increasing cost order:
 
 | Check | What it asserts |
 |---|---|
+| `deployment_verify()` | The domain and the EDP state can be read from the cluster (or are given with `--domain` / `--edp`). |
+| `credentials_verify()` | Without `-b`: the users' credentials can be read from the Secret and Keycloak issues a token for them. A pending required action (`UPDATE_PASSWORD`, "Account is not fully set up") is named in the error. |
 | `question_file_verify()` | Every declared `client.question_file` (the knob is sweepable, so a config may name several) resolves to a readable file. A stat per corpus. |
 | `metadata_verify()` | With `metadata: true`: the checkout pysweep runs from is a git repository with a commit on a branch (not a detached `HEAD`; a synced copy needs a readable `.git`), and the node serving the model has Node Feature Discovery labels, readable `/proc/cpuinfo` and an SPR or GNR CPU. |
 

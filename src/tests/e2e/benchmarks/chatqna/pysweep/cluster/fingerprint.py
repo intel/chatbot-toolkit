@@ -76,7 +76,7 @@ class IngressTransport:
         if not self.domain:
             raise ValueError(
                 "No ERAG domain available for the ingress transport; call "
-                "auth.load_build_config() first or pass domain=."
+                "deployment.deployment_config() first or pass domain=."
             )
 
     @contextmanager
