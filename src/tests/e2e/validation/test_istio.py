@@ -96,7 +96,7 @@ if cfg.get("pipeline_type") == "translation":
     http_endpoints.extend(translation_endpoints)
 
 # Service names follow the Helm release names pinned in the core installer's
-# roles/observability/tasks/install.yaml (kube-prometheus-stack, loki, tempo,
+# roles/observability/tasks/install.yaml (kube-prometheus-stack, loki,
 # opentelemetry-collector), all in the single `monitoring` namespace.
 telemetry_endpoints = [
     # alertmanager-operated:9094 is the Alertmanager cluster gossip port with no listener
@@ -118,10 +118,6 @@ telemetry_endpoints = [
     "loki.monitoring.svc.cluster.local:3100",
     "loki.monitoring.svc.cluster.local:9095",
     "kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093",
-    # The trace pipeline runs in this namespace under the release names the installer
-    # pins, not in a separate monitoring-traces namespace.
-    "tempo.monitoring.svc.cluster.local:3200",
-    "tempo.monitoring.svc.cluster.local:4318",
     "opentelemetry-collector.monitoring.svc.cluster.local:4317",
     "opentelemetry-collector.monitoring.svc.cluster.local:4318",
     # Loki caches only exist when observability_loki_cache_enabled is set (default false).
