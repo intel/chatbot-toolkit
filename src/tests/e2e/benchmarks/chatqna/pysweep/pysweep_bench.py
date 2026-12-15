@@ -137,7 +137,7 @@ def runtime_settings_restored(config: SweepConfig, fingerprint_client: Fingerpri
         except PropertyReadError as exc:
             raise SweepError(f"{path}: cannot record the value to restore after the sweep: {exc}") from exc
     if originals:
-        logger.info("Restored after the sweep: %s.", ", ".join(f"{path}={value!r}" for path, _, value in originals))
+        logger.info("Restoring after the sweep: %s.", ", ".join(f"{path}={value!r}" for path, _, value in originals))
     try:
         yield outcome
     finally:
