@@ -15,6 +15,7 @@ from ..cluster.gmconnector import GMC_NAME, GMConnector, rollout_complete, step_
 from ..cluster.model_manager import ModelManager, ModelManagerError, Sizing
 from ..cluster.replica_sizing import SizingError, installer_sizing
 from ..cluster.served_model import ServedModel
+from ..cluster.inference import InferenceDiscoveryError
 from ..cluster.topology import TopologyError, probe_topology
 from .base import Plane, Property, PropertyApplyError, PropertyReadError
 
@@ -29,12 +30,9 @@ READY_TIMEOUT_S = 1800.0
 
 
 def default_model_manager() -> ModelManager:
-    from ..cluster.auth import load_build_config
+    from ..cluster import inference
 
-    return ModelManager(
-        model_catalog.deploy_catalog_path(),
-        cpu_policy=load_build_config().get("kubernetes_cpu_policy"),
-    )
+    return ModelManager(model_catalog.deploy_catalog_path(), cpu_policy=inference.cpu_policy())
 
 
 @functools.lru_cache(maxsize=1)
@@ -45,9 +43,9 @@ def node_topology() -> dict:
 
 def default_sizer(model: str) -> Sizing:
     """Size ``model`` as app_inference_models would: the replica calculator over the live topology."""
-    from ..cluster.auth import load_build_config
+    from ..cluster import inference
 
-    return installer_sizing(model, load_build_config(), model_catalog.deploy_catalog_path(), node_topology)
+    return installer_sizing(model, inference.sizing_inputs(model), model_catalog.deploy_catalog_path(), node_topology)
 
 
 class LlmModel(Property):
@@ -128,7 +126,7 @@ class LlmModel(Property):
             return self.sizing
         try:
             return self.sizer(model)
-        except (SizingError, TopologyError, model_catalog.CatalogError) as exc:
+        except (SizingError, TopologyError, InferenceDiscoveryError, model_catalog.CatalogError) as exc:
             raise PropertyApplyError(f"Cannot size {model}: {exc}") from exc
 
     def serve(self, desired: str, sizing: Sizing | None = None) -> None:

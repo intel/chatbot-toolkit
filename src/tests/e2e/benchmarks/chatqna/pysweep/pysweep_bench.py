@@ -432,22 +432,21 @@ def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manag
     models = declared_models(config)
     if not models:
         return
-    from tests.e2e.benchmarks.chatqna.pysweep.cluster.auth import load_build_config
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster import inference
 
     try:
         catalog = model_catalog.deploy_catalog_path()
     except model_catalog.CatalogError as exc:
         raise PreflightError(f"{LLM_MODEL}: {exc}") from exc
-    build = load_build_config()
     problems = []
-    accelerator = build.get("kubernetes_accelerator") or "cpu"
-    if accelerator != "cpu":
-        problems.append(f"kubernetes_accelerator is {accelerator!r}; swapping models is supported on CPU only.")
-    cpu_policy = build.get("kubernetes_cpu_policy")
-    if cpu_policy == "best-effort":
+    if inference.accelerator() != "cpu":
+        problems.append("the nodes offer GPUs; swapping models is supported on CPU only.")
+    cpu_policy = inference.cpu_policy()
+    if cpu_policy is None:
         problems.append(
-            "kubernetes_cpu_policy is 'best-effort', where app_inference_models pins vLLM's OpenMP threads "
-            "per role; pysweep does not reproduce that pinning."
+            "no NRI balloons DaemonSet (kube-system/nri-resource-policy-balloons): pysweep sizes models for the "
+            "nri-balloons CPU policy; under best-effort app_inference_models also pins vLLM's OpenMP threads per "
+            "role, which pysweep does not reproduce."
         )
     if legacy_vllm_configmap_exists():
         problems.append(f"ConfigMap {LEGACY_VLLM_CONFIGMAP} exists in the pipeline namespace and would override the model.")

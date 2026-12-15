@@ -188,11 +188,15 @@ Per model, `LlmModel.apply()`:
    `probe-node-topology.sh` in a short-lived busybox DaemonSet in `kube-system`,
    once per sweep) and runs `deployment/scripts/calculate_replicas.py` with the
    swept model's catalog `cpu` and `memory` next to the pipeline's embedding and
-   reranker models. The LLM gets the calculator's replicas (summed over AMX
-   nodes) and CPU per replica, and its catalog memory: on GNR that is 4 × 24 CPU
-   for `llama3-8b-awq` and for `qwen3-14b`, as in the install. With
-   `inference_auto_size: false` the catalog entry is used verbatim, again as the
-   role does;
+   reranker models. Those inputs are read from the cluster too: the embedding and
+   reranker models from `embedding-usvc-config` / `reranking-usvc-config`, one
+   router per `LLMInferenceService` `app_inference_models` owns, EDP from the
+   deployment discovery, a vector DB from pods in `vdb`; installer-only settings
+   with no trace on the cluster (`inference_auto_size`, the replicas-per-node cap,
+   throughput mode, telemetry) take the role's defaults. The LLM gets the
+   calculator's replicas (summed over AMX nodes) and CPU per replica, and its
+   catalog memory: on GNR that is 4 × 24 CPU for `llama3-8b-awq` and for
+   `qwen3-14b`, as in the install;
 3. sets `LLM_MODEL_NAME` in the GMConnector's `Llm` step config, which GMC turns
    into a container env var that overrides `llm-usvc-config`, and rolls
    `llm-usvc`. Its init container probes the model, so the pods only become
@@ -207,8 +211,8 @@ sizing it had before (read from its `LLMInferenceService`) and the GMConnector
 key is put back as it was. A failed restore is logged with the commands to do it
 by hand and makes the sweep exit non-zero.
 
-Not supported: GPU accelerators and `kubernetes_cpu_policy: best-effort` (the
-install pins vLLM's OpenMP threads per role there). The preflight refuses both.
+Not supported, and refused by the preflight from what the cluster shows: GPU nodes, and clusters without the NRI balloons DaemonSet (`kubernetes_cpu_policy: best-effort` or `kubelet-static`; under best-effort
+the install also pins vLLM's OpenMP threads per role, which pysweep does not reproduce).
 
 ## Iteration order
 

@@ -41,7 +41,12 @@ def env(tmp_path, monkeypatch):
     catalog.write_text(CATALOG)
     monkeypatch.setenv("PYSWEEP_MODEL_CATALOG", str(catalog))
     build = {"kubernetes_cpu_policy": "nri-balloons", "kubernetes_accelerator": "cpu"}
-    monkeypatch.setattr("tests.e2e.benchmarks.chatqna.pysweep.cluster.auth.load_build_config", lambda: build)
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster import inference
+
+    # The cluster as the preflight reads it, driven by the install settings it reflects.
+    monkeypatch.setattr(inference, "accelerator", lambda: "cpu" if build["kubernetes_accelerator"] == "cpu" else "gpu")
+    monkeypatch.setattr(inference, "cpu_policy",
+                        lambda: None if build["kubernetes_cpu_policy"] == "best-effort" else "nri-balloons")
     monkeypatch.setattr(psb, "legacy_vllm_configmap_exists", lambda: False)
     monkeypatch.setattr(Manager, "failing", {})
     monkeypatch.setattr(Manager, "dry_runs", [])
@@ -237,6 +242,9 @@ def test_main_records_the_serving_size_and_fails_on_a_failed_restore(monkeypatch
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(psb, "collect_metadata", lambda: json.loads(json.dumps(bench_tests.METADATA)))
     monkeypatch.setattr(psb, "edp_enabled", lambda: False)
+    monkeypatch.setattr(bench_tests.deployment, "deployment_config", lambda: bench_tests.DEPLOYMENT)
+    monkeypatch.setattr(psb, "credentials_verify", lambda benchmark_args: None)
+    monkeypatch.setattr(psb, "runtime_settings_restored", bench_tests._no_runtime_restore)
     cfg = load_config({"client": bench_tests.CLIENT, "llms": {"model": ["llama3-8b-awq", "qwen3-14b"]}})
     monkeypatch.setattr(psb, "load_config", lambda _: cfg)
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)

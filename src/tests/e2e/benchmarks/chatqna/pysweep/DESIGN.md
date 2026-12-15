@@ -245,7 +245,10 @@ checked) up front, not discovered mid-sweep.
     the pipeline names is actually being served and Ready, and to read its size,
   - with `llms.model` declared: `create`/`delete` DaemonSets and `list` + `create
     pods/exec` on Pods in `kube-system`, for the topology probe the replica
-    calculator needs (the same probe `app_inference_models` runs),
+    calculator needs (the same probe `app_inference_models` runs); `get`
+    DaemonSets there (NRI balloons), `get` Nodes (GPU resources), `get`
+    ConfigMaps in `chatqna` (the pipeline's embedding and reranker models), `list`
+    `llminferenceservices` in `llm-inference` and Pods in `vdb`,
   - `get` Secrets in the `keycloak` namespace (Keycloak credentials — see below).
 
   Two notes on grants the earlier plan expected and that are **not** needed:

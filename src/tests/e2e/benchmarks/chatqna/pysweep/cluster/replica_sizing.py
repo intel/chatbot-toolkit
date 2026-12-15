@@ -81,7 +81,7 @@ def calculator_argv(sizes: dict, build: dict, defaults: dict, topology: dict) ->
         "--vllm-memory-gib", size("llm", "memory"),
         "--embedding-memory-gib", size("embedding", "memory"),
         "--reranking-memory-gib", size("reranking", "memory"),
-        "--num-routers", str(len(build.get("inference_models") or [])),
+        "--num-routers", str(build.get("num_routers", len(build.get("inference_models") or []))),
     ]
 
 
