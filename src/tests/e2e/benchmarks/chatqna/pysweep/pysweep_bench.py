@@ -10,7 +10,7 @@ import sys
 import tempfile
 import time
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -551,6 +551,13 @@ def serving_snapshot(snapshot: dict) -> dict:
     return {f"llms.serving.{key}": value for key, value in serving.items()}
 
 
+def provisioned_workers(config: SweepConfig, run_config) -> int:
+    """Tokens to mint: one per worker of the widest load, the sweep's or the warm-up's."""
+    if duration_to_seconds(run_config.warmup_duration) == 0:
+        return config.max_concurrency()
+    return max(config.max_concurrency(), run_config.warmup_concurrency)
+
+
 def chatqna_url() -> str:
     """Return the ChatQNA URL on the domain discovered from the cluster (or --domain)."""
     from tests.e2e.benchmarks.chatqna.pysweep.cluster.deployment import deployment_config
@@ -748,6 +755,39 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def needs_warmup(index: int, combination: Combination, previous: Combination | None) -> bool:
+    """Warm up before the first combination and whenever llms.model changes."""
+    if index == 1 or previous is None:
+        return True
+    model = lambda c: next((s.value for s in c if s.path == LLM_MODEL), None)
+    return model(combination) != model(previous)
+
+
+def warm_up(benchmark, bench_argv: list[str], client_combination: ClientCombination, run_config, tokenizer: str,
+            label: str) -> None:
+    """One unrecorded load at high concurrency, so the router has cached the prompt on every replica."""
+    duration = run_config.warmup_duration
+    if duration_to_seconds(duration) == 0:
+        return
+    # Test doubles may pass a plain list.
+    if isinstance(bench_argv, ProvisionedArgv):
+        bench_argv.refresh()
+    overrides = {"client.concurrency": run_config.warmup_concurrency, "client.duration": duration}
+    settings = tuple(replace(s, value=overrides[s.path]) if s.path in overrides else s for s in client_combination)
+    argv = resolve_question_file_argv(bench_argv + BenchmarkClientArgs.from_settings(settings).to_argv())
+    argv += [TOKENIZER.flag, tokenizer]
+    logger.info("%s: warming up for %s at %d users (not recorded).", label, duration, run_config.warmup_concurrency)
+    with tempfile.TemporaryDirectory() as directory:
+        error, output_file = benchmark.run_benchmark(
+            benchmark.parse_args(argv), output_file=Path(directory) / "warmup.result.csv"
+        )
+        rows = count_result_rows(output_file)
+    if error or not rows:
+        logger.warning("%s: the warm-up ended with error=%s after %d request(s); measuring anyway.", label, error, rows)
+    else:
+        logger.info("%s: warm-up done, %d request(s).", label, rows)
+
+
 def run_client_combination(
     benchmark,
     bench_argv: list[str],
@@ -826,8 +866,9 @@ def main(argv=None):
     overall_error = 0
     with runtime_settings_restored(config, fingerprint_client) as runtime_restore, \
             llm_model_restored(config) as restore, \
-            provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv, \
+            provision_benchmark_target(bench_argv, provisioned_workers(config, run_config)) as provisioned_argv, \
             tempfile.TemporaryDirectory(prefix="pysweep-tokenizers-") as tokenizer_dir:
+        previous = None
         for index, combination in enumerate(deployment_combinations, start=1):
             desired = {s.path: s.value for s in combination}
             logger.info(
@@ -846,6 +887,11 @@ def main(argv=None):
             if edp_settings:
                 logger.info("Observed EDP state:\n%s", format_settings_yaml(edp_settings))
             logger.info("Counting tokens with the served model's tokenizer: %s", tokenizer.label)
+
+            if needs_warmup(index, combination, previous) and client_combinations:
+                warm_up(benchmark, provisioned_argv, client_combinations[0], run_config, str(tokenizer.path),
+                        f"Deployment combination {index}")
+            previous = combination
 
             for client_index, client_combination in enumerate(client_combinations, start=1):
                 label = (

@@ -167,6 +167,9 @@ class RunConfig(_StrictModel):
     # kr8s/httpx logs a '101 Switching Protocols' line for every port-forwarded request.
     display_kubernetes_client_logs: bool = False
     metadata: bool = True
+    # Warm-up load before the first combination and after every llms.model change; 0s turns it off.
+    warmup_duration: DurationValue = "5m"
+    warmup_concurrency: PositiveInt = 128
 
 
 class SweepConfig(_StrictModel):
