@@ -191,7 +191,7 @@ class ChatbotToolkitDebugger:
         self.logger.info(f"  [+] kubeconfig resolved to: {self.kubeconfig_path}")
 
         # Load and save redacted copies of each config file
-        config_files = ["global_config.yaml", "config.erag.yaml", "config.inference.yaml"]
+        config_files = ["global_config.yaml", "config.chatbot.yaml", "config.inference.yaml"]
         for filename in config_files:
             filepath = os.path.join(config_dir, filename)
             if not os.path.exists(filepath):
@@ -621,7 +621,7 @@ if __name__ == "__main__":
         required=True,
         metavar="PATH",
         help="Path to config directory (env/local/) containing global_config.yaml, "
-             "config.erag.yaml, config.inference.yaml, and kubeconfig.yaml."
+             "config.chatbot.yaml, config.inference.yaml, and kubeconfig.yaml."
     )
 
     args = parser.parse_args()

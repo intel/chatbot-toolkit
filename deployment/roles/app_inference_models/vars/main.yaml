@@ -1,0 +1,11 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+_inference_models_mm_env:
+  KUBECONFIG: "{{ lookup('env', 'KUBECONFIG') | default(lookup('env', 'HOME') ~ '/.kube/config', true) }}"
+  MM_CONFIG: "{{ env_dir }}/models-rag.yaml"
+  # The wrapper prompts for an env when several exist under env/ and hard-fails
+  # with no tty. Pass the env the installer already resolved from --env.
+  TKM_ENV: "{{ env_dir | basename }}"
+  # Pre-2.0 Toolkit Manager wrappers read ES_ENV instead.
+  ES_ENV: "{{ env_dir | basename }}"

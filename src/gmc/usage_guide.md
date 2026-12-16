@@ -10,7 +10,7 @@ Below are sample use cases:
 The GMConnector resource is not hand-written. It is composed from
 [deployment/pipelines/chatqna/pipeline.yaml](../../deployment/pipelines/chatqna/pipeline.yaml)
 by `deployment/scripts/compose_pipeline.py`, which the `app_pipeline` role runs during
-`install erag`. The rendered resource is written to
+`install chatbot`. The rendered resource is written to
 `env/<name>/logs/rag/gmconnector-chatqna.yaml` in the core installer's environment
 directory.
 

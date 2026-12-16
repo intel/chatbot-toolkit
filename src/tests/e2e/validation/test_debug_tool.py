@@ -25,7 +25,7 @@ EXPECTED_SUBDIRS = ["kubectl_logs", "kubectl_get", "kubectl_getyaml", "kubectl_d
 # Expected files in debug_bundle root
 EXPECTED_FILES = [
     "global_config_redacted.yaml",
-    "config.erag_redacted.yaml",
+    "config.chatbot_redacted.yaml",
     "config.inference_redacted.yaml",
     "SUMMARY.json",
     "debug_tool_execution.log",

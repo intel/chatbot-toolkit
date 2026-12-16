@@ -1,44 +1,44 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 ---
-# Counts the data stores before a run that changes the erag version, for
+# Counts the data stores before a run that changes the chatbot version, for
 # app_post_install to compare against. A resume of an interrupted upgrade or
 # downgrade still changes the version.
-- name: "app_pre_install | Note the run class and record of erag"
+- name: "app_pre_install | Note the run class and record of chatbot"
   ansible.builtin.set_fact:
-    erag_run_class: "{{ (_layer_class | default({})).get('erag') }}"
-    erag_record: "{{ (_layer_records | default({})).get('erag') or {} }}"
+    chatbot_run_class: "{{ (_layer_class | default({})).get('chatbot') }}"
+    chatbot_record: "{{ (_layer_records | default({})).get('chatbot') or {} }}"
 
-- name: "app_pre_install | Note whether this run changes the erag version"
+- name: "app_pre_install | Note whether this run changes the chatbot version"
   ansible.builtin.set_fact:
-    erag_version_change: >-
-      {{ erag_run_class in ['upgrade', 'downgrade']
-         or (erag_run_class == 'resume' and erag_record.version | default(none) is not none
-             and erag_record.version != erag_record.targetVersion | default(none)) }}
+    chatbot_version_change: >-
+      {{ chatbot_run_class in ['upgrade', 'downgrade']
+         or (chatbot_run_class == 'resume' and chatbot_record.version | default(none) is not none
+             and chatbot_record.version != chatbot_record.targetVersion | default(none)) }}
 
 # The snapshot before a version change is kept under the versions it is between
 # until app_post_install has compared against it. A resume of an interrupted run
 # compares against that one: the stores may have changed since. With none, the
-# interrupted run stopped before counting, so nothing of erag changed yet.
+# interrupted run stopped before counting, so nothing of chatbot changed yet.
 - name: "app_pre_install | Name the snapshot kept for this version change"
   ansible.builtin.set_fact:
-    erag_pending_pre_snapshot: >-
-      {{ data_consistency_report_dir }}/pending-pre-snapshot-{{ erag_record.version }}-to-{{ _layer_release.erag }}.yaml
-  when: erag_version_change | bool
+    chatbot_pending_pre_snapshot: >-
+      {{ data_consistency_report_dir }}/pending-pre-snapshot-{{ chatbot_record.version }}-to-{{ _layer_release.chatbot }}.yaml
+  when: chatbot_version_change | bool
 
 - name: "app_pre_install | Reuse the snapshot the interrupted run kept"
   ansible.builtin.set_fact:
-    _upgrade_pre_snapshot: "{{ lookup('ansible.builtin.file', erag_pending_pre_snapshot) | from_yaml }}"
-    erag_pre_snapshot_reused: true
+    _upgrade_pre_snapshot: "{{ lookup('ansible.builtin.file', chatbot_pending_pre_snapshot) | from_yaml }}"
+    chatbot_pre_snapshot_reused: true
   when:
-    - erag_version_change | bool
-    - erag_run_class == 'resume'
-    - erag_pending_pre_snapshot is file
+    - chatbot_version_change | bool
+    - chatbot_run_class == 'resume'
+    - chatbot_pending_pre_snapshot is file
 
 - name: "app_pre_install | Collect the data snapshot before the version change"
   when:
-    - erag_version_change | bool
-    - not (erag_pre_snapshot_reused | default(false) | bool)
+    - chatbot_version_change | bool
+    - not (chatbot_pre_snapshot_reused | default(false) | bool)
   block:
     - name: "app_pre_install | Count the data stores before anything changes"
       ansible.builtin.include_role:
@@ -64,5 +64,5 @@
     - name: "app_pre_install | Keep the snapshot until the version change is compared"
       ansible.builtin.copy:
         content: "{{ _upgrade_pre_snapshot | to_nice_yaml }}"
-        dest: "{{ erag_pending_pre_snapshot }}"
+        dest: "{{ chatbot_pending_pre_snapshot }}"
         mode: "0644"

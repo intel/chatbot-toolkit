@@ -2,7 +2,7 @@
 
 [← Customize](../README.md#customize)
 
-RAG-specific settings in `env/<name>/config.erag.yaml`. This is the file you edit to change models, pipelines, storage, and features; the installer reads it on every `install erag` run and updates only the components a change affects.
+RAG-specific settings in `env/<name>/config.chatbot.yaml`. This is the file you edit to change models, pipelines, storage, and features; the installer reads it on every `install chatbot` run and updates only the components a change affects.
 
 > [!IMPORTANT]
 > The override surface is **flat**. The file is loaded with `-e @file`, which merges shallowly, so a nested dictionary replaces the role default entirely instead of merging into it. Keep keys at the top level.
@@ -10,12 +10,12 @@ RAG-specific settings in `env/<name>/config.erag.yaml`. This is the file you edi
 ## Overview
 
 ```bash
-./es_auto_installer.sh init erag --env local      # seeds config.erag.yaml
-vi env/local/config.erag.yaml                     # (optional) customize
-./es_auto_installer.sh install erag --env local   # deploys
+./toolkit_manager.sh init chatbot --env local        # seeds config.chatbot.yaml
+vi env/local/config.chatbot.yaml                     # (optional) customize
+./toolkit_manager.sh install chatbot --env local     # deploys
 ```
 
-Defaults: ChatQnA base, all components enabled, three models (LLM, embedding, reranking), Redis cluster vector store.
+Defaults: ChatQnA base, all components enabled, three models (LLM, embedding, reranking), Milvus vector store.
 
 Edit when:
 
@@ -38,7 +38,7 @@ Edit when:
 
 Types: **chatqna** (RAG with retrieval/rerank/LLM), **docsum** (TextExtractor → TextCompression → TextSplitter → LLM → DocSum), **translation** (ALMA models, preview), **audioqna** (ChatQnA + ASR/TTS).
 
-Variants: **base** (full), **retrieve-rerank** (no LLM, retrieval-only), **upload** (embedding-only, ingestion). See [pipelines.md](../deploy/pipelines.md).
+Variants: **base** (full), **retrieve-rerank** (no LLM, retrieval-only), **upload** (embedding-only, ingestion). See [pipelines.md](../deployment/pipelines.md).
 
 ## Component enablement
 
@@ -58,7 +58,7 @@ Variants: **base** (full), **retrieve-rerank** (no LLM, retrieval-only), **uploa
 | `backup_enabled` | `false` | Arms this toolkit's backup profile. Also needs the platform's `velero_enabled: true` and `storage_backend: nfs` or `ceph` — both switches are independent, and either off makes a run a no-op |
 | `upgrade_backup_max_age_hours` | `6` | How fresh a backup of the installed release an upgrade demands; `install … --force` runs without one, recorded as forced |
 
-See [Backup and Restore](../operate/backup.md) for what is captured, how to run it, and the identity
+See [Backup and Restore](../deployment/backup-and-restore.md) for what is captured, how to run it, and the identity
 realm.
 
 ## Inference models
@@ -75,7 +75,7 @@ inference_models:
 
 Each model name correspods to model definition defined in `env/<name>/models-rag.yaml` (seeded from `deployment/models.yaml`). Roles: `llm`, `embedding`, `reranking` are adding specific VLLM parameters to specific VLLM categories.
 
-If you'd like to use a model, not listed in `models-rag.yaml`, add a new entry there with `name` + `model_id` and reference to it in `config.erag.yaml`.
+If you'd like to use a model, not listed in `models-rag.yaml`, add a new entry there with `name` + `model_id` and reference to it in `config.chatbot.yaml`.
 
 Changing models: edit and re-install. Auto undeploys old, deploys new, downloads weights, waits for readiness. **Changing embedding invalidates index** - re-ingest all documents.
 
@@ -86,13 +86,14 @@ See [models.md](models.md).
 | Setting | Default | Options |
 |---------|---------|---------|
 | `vector_databases_namespace` | `vdb` | |
-| `vector_databases_vector_store` | `redis-cluster` | `redis-cluster` \| `mssql` \| `milvus` |
+| `vector_databases_vector_store` | `milvus` | `milvus` \| `redis-cluster` \| `mssql` |
 | `vector_databases_vector_datatype` | `FLOAT32` | |
 | `vector_databases_vector_dims` | `768` | Auto-detected; override if detection fails |
+| `vector_databases_milvus_storage_size` | `25Gi` | Milvus PVC size |
 
-Backends: **redis-cluster** (production, 1M+ vectors, HA, scalable), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy), **milvus**.
+Backends: **milvus** (default; standalone, purpose-built vector search), **redis-cluster** (production, 1M+ vectors, HA, scalable; license prompt on deploy), **mssql** (SQL Server; RBAC unsupported; EULA prompt on deploy).
 
-Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.erag.yaml`), mssql and milvus 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
+Storage defaults: redis-cluster 8Gi per node (set `vector_databases_stores.redis-cluster.persistence.size` in `config.chatbot.yaml`), milvus 25Gi (`vector_databases_milvus_storage_size`), mssql 10Gi (`deployment/components/vector_databases/values.yaml`). Vector store needs more storage than file storage (text + embeddings).
 
 The installer generates the database password and hands the connection details to the services in the `vector-database-config` secret, in the pipeline and EDP namespaces.
 
@@ -102,6 +103,8 @@ The installer generates the database password and hands the connection details t
 ### Redis cluster
 
 A 3-node StatefulSet (masters only, 16384 hash slots, DNS-based topology) running Redis 8.2.2, which includes RediSearch and RedisJSON. Metrics are on port `9121`. Grafana dashboard: **VectorDB / Redis**.
+
+You're responsible for accepting the Redis license terms (RSALv2 / SSPLv1 / AGPLv3, https://redis.io/legal/licenses/). With `redis-cluster`, `install chatbot` stops and asks you to accept. Type `Y` and press ENTER. The install aborts unless you accept. To accept without the prompt, for example in automation, set `REDIS_ACCEPT_LICENSE=Y` in the installer's environment.
 
 Check the cluster:
 
@@ -115,7 +118,7 @@ kubectl exec -n vdb vdb-redis-cluster-0 -- redis-cli -a $REDIS_PASSWORD MODULE L
 
 A single Microsoft SQL Server Express Edition instance from Microsoft's official images. Express has feature and capacity limits (for example, 10 GB per database). Metrics are on port `4000`. Grafana dashboard: **VectorDB / Microsoft SQL Server**.
 
-You're responsible for accepting Microsoft's licensing terms (https://www.microsoft.com/en-us/useterms). With `mssql`, `install erag` stops and asks:
+You're responsible for accepting Microsoft's licensing terms (https://www.microsoft.com/en-us/useterms). With `mssql`, `install chatbot` stops and asks:
 
 ```text
 Do you accept the Microsoft SQL Server 2025 Express Edition EULA? [Y/N]
@@ -136,7 +139,7 @@ See [`src/comps/vectorstores/CONTRIBUTING.md`](../../src/comps/vectorstores/CONT
 | `edp_rbac_enabled` | `false` | Enables retrieval RBAC for Redis or Milvus; must be `false` for ONTAP S3 and MSSQL |
 | `edp_scheduled_sync_enabled` | `false` | For S3-compatible sans SQS |
 
-Backends: **seaweedfs** (in-cluster), **s3** (AWS + SQS), **s3compatible** (ONTAP S3, external MinIO). See [object_store.md](object_store.md).
+Backends: **seaweedfs** (in-cluster), **s3** (AWS + SQS), **s3compatible** (ONTAP S3, external MinIO). See [object-store.md](object-store.md).
 
 ## Authentication and SSO
 
@@ -175,7 +178,7 @@ See [images.md](images.md).
 
 ## Horizontal Pod Autoscaling
 
-`hpa_enabled: true` (default). Scales the guardrails and EDP on Prometheus custom metrics; see [Performance › Horizontal Pod Autoscaling](../operate/performance.md#horizontal-pod-autoscaling). Disable for: fixed workload, manual scaling, resource-constrained.
+`hpa_enabled: true` (default). Scales the guardrails and EDP on Prometheus custom metrics; see [Performance › Horizontal Pod Autoscaling](performance.md#horizontal-pod-autoscaling). Disable for: fixed workload, manual scaling, resource-constrained.
 
 ## UI
 
@@ -201,7 +204,7 @@ From `env/<name>/global_config.yaml`: **subdomain** (each service gets subdomain
 ## Full template
 
 ```yaml
-# config.erag.yaml - defaults
+# config.chatbot.yaml - defaults
 registry: "docker.io/intel"
 # tag: "3.0.0"
 # tag_override: false
@@ -237,9 +240,10 @@ inference_models:
 # edp_s3_compatible_access_key_id: ""
 # edp_s3_compatible_secret_access_key: ""
 # vector_databases_namespace: "vdb"
-# vector_databases_vector_store: "redis-cluster"
+# vector_databases_vector_store: "milvus"
 # vector_databases_vector_datatype: "FLOAT32"
 # vector_databases_vector_dims: 768
+# vector_databases_milvus_storage_size: "25Gi"
 # chattool_keycloak_oidc_endpoint: ""
 # chattool_keycloak_oidc_alias: "enterprise-sso"
 # chattool_keycloak_oidc_client_id: ""
@@ -252,10 +256,10 @@ inference_models:
 
 ## Changing values
 
-Edit `env/<name>/config.erag.yaml` and re-install, or override: `./es_auto_installer.sh install erag --env local -- -e mcp_enabled=true`.
+Edit `env/<name>/config.chatbot.yaml` and re-install, or override: `./toolkit_manager.sh install chatbot --env local -- -e mcp_enabled=true`.
 
-Precedence: CLI `-e` > `global_config.yaml` > `config.erag.yaml` > role defaults.
+Precedence: CLI `-e` > `global_config.yaml` > `config.chatbot.yaml` > role defaults.
 
 ## Related docs
 
-[models.md](models.md) (models, multilingual, tuning), [auth.md](auth.md)/[sharepoint.md](sharepoint.md) (SSO, MFA, AD), [mcp.md](mcp.md) (MCP gateway), [object_store.md](object_store.md) (ONTAP S3), [images.md](images.md) (build images), [pipelines.md](../deploy/pipelines.md) (variants), [performance.md](../operate/performance.md) (tuning), [backup.md](../operate/backup.md) (backup and restore), [platform config](https://github.com/intel/toolkit-manager/blob/main/docs/customize/configuration.md).
+[models.md](models.md) (models, multilingual, tuning), [auth.md](auth.md)/[sharepoint.md](sharepoint.md) (SSO, MFA, AD), [mcp.md](mcp.md) (MCP gateway), [object-store.md](object-store.md) (ONTAP S3), [images.md](images.md) (build images), [pipelines.md](../deployment/pipelines.md) (variants), [performance.md](performance.md) (tuning), [backup-and-restore.md](../deployment/backup-and-restore.md) (backup and restore), [platform config](https://github.com/intel/toolkit-manager/blob/main/docs/configuration/configuration.md).

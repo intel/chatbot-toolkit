@@ -29,6 +29,9 @@ spec:
         runAsUser: 999
         runAsGroup: 999
         fsGroup: 999
+        {{- with .Values.milvus.supplementalGroups }}
+        supplementalGroups: {{ toJson . }}
+        {{- end }}
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -132,6 +135,6 @@ spec:
         {{- end }}
         resources:
           requests:
-            storage: {{ .Values.milvus.persistence.size | default "10Gi" }}
+            storage: {{ .Values.milvus.persistence.size | default "25Gi" }}
   {{- end }}
 {{- end }}

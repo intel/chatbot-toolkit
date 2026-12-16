@@ -34,8 +34,10 @@ from tests.e2e.helpers.sharepoint_helper import SharepointHelper
 from tests.e2e.helpers.translation_helper import TranslationHelper
 
 # List of namespaces to fetch logs from
-NAMESPACES = ["auth", "auth-apisix", "chat-history", "chatqna", "docsum", "edp", "erag-gateway", "fingerprint",
-              "istio-system", "mcp-gateway", "rag-ui", "seaweedfs", "system", "translation", "vdb"]
+NAMESPACES = ["audio", "auth", "auth-apisix", "chat-history", "chatqna", "docsum", "edp", "envoy-ai-gateway-system",
+              "envoy-gateway-system", "erag-gateway", "fingerprint", "istio-system", "keycloak", "kserve",
+              "llm-inference", "mcp-gateway", "model-manager", "postgresql", "rag-ui", "seaweedfs", "system",
+              "translation", "vdb"]
 TEST_LOGS_DIR = "test_logs"
 
 logger = logging.getLogger(__name__)
@@ -87,7 +89,7 @@ def pytest_addoption(parser):
                           "KEYCLOAK_CHATTOOL_ADMIN_USERNAME and KEYCLOAK_CHATTOOL_ADMIN_PASSWORD")
     parser.addoption("--build-config-dir", action="store",
                      default="../../../../env/local",
-                     help="Path to directory containing global_config.yaml, config.erag.yaml, config.inference.yaml")
+                     help="Path to directory containing global_config.yaml, config.chatbot.yaml, config.inference.yaml")
 
 
 def pytest_configure(config):
@@ -112,7 +114,7 @@ def pytest_configure(config):
     if not build_config_dir or not os.path.isdir(build_config_dir):
         pytest.fail("Build configuration directory not found. Provide --build-config-dir with path to env/local/ configs.")
 
-    config_files = ["global_config.yaml", "config.erag.yaml", "config.inference.yaml"]
+    config_files = ["global_config.yaml", "config.chatbot.yaml", "config.inference.yaml"]
     for filename in config_files:
         filepath = os.path.join(build_config_dir, filename)
         if os.path.exists(filepath):
@@ -434,7 +436,11 @@ def collect_k8s_logs(request):
 
     api = kr8s.api()
     for namespace in NAMESPACES:
-        pods = api.get("pods", namespace=namespace)
+        try:
+            pods = list(api.get("pods", namespace=namespace))
+        except Exception as e:
+            logger.warning(f"Failed to list pods in namespace {namespace}: {e}")
+            continue
 
         for pod in pods:
             pod_name = pod.metadata.name

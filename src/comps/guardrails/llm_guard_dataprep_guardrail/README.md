@@ -48,7 +48,7 @@ A detailed description of each scanner is available on [LLM Guard](https://prote
 The scanners can be configured only via environmental variables. All scanners can be configured via environmental variables for the microservice. They can be enabled during deployment or via configmap.
 
 > [!Warning]
-> Dataprep guardrail is not enabled in default Chatqna's pipeline. To enable it, change `edp.dpGuard.enabled` to `true` in `env/<name>/config.erag.yaml`.
+> Dataprep guardrail is not enabled in default Chatqna's pipeline. To enable it, change `edp.dpGuard.enabled` to `true` in `env/<name>/config.chatbot.yaml`.
 
 ### Configuration via environmental variables
 The LLM Guard Dataprep Guardrail Microservice configuration is specified in the [impl/microservice/.env](impl/microservice/.env) file. You can adjust these settings by modifying this dotenv file or exporting environmental variables as parameters to the container/pod. Each scanner can be configured in the .env file. Enabled scanners are executed sequentially. The environmental variables that are required for default run of particular scanner have values provided in .env file. Without providing them scanner will not work. The variables that do not have any values are optional, and without providing any values default values will be passed to scanner constructor. BanSubstrings scanner is enabled by default.

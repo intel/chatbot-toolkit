@@ -24,7 +24,7 @@ dependencies = [
     "python-dotenv>=1.2.2,<2",
     "pyyaml>=6.0.2,<7",
     "h11>=0.16.0,<1",
-    "setuptools>=80.10.2,<81",     # security update,
+    "setuptools>=84.1.0,<85",     # security update,
     "urllib3>=2.8.0,<3",
 ]
 

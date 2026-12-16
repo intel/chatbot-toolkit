@@ -3,22 +3,30 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import argparse
+import asyncio
 import csv
 import json
 import logging
+import math
+import multiprocessing
 import os
+import queue
+import random
 import signal
 import sys
 import threading
 import time
-import linecache
-import random
-from concurrent.futures import ThreadPoolExecutor
-from functools import partial
-from queue import Empty, Queue
-import requests
-import urllib3
-from transformers import AutoTokenizer
+
+import aiohttp
+
+USERS_PER_PROCESS = 16
+CONNECT_TIMEOUT_S = 10
+READ_TIMEOUT_S = 180
+RATE_LIMIT_SLEEP_S = 5
+BACKOFF_BASE_S = 0.5
+BACKOFF_MAX_S = 8.0
+SPAWN_HEADROOM_S = 5.0
+DRAIN_TIMEOUT_S = READ_TIMEOUT_S + 30
 
 class QueryPool:
     def __init__(self, file_path, n_tokens, tokenizer):
@@ -70,19 +78,10 @@ class QueryPool:
             self.next += 1
             return question
 
-class Result:
-    def __init__(self):
-        self.question_len = 0
-        self.answer_len = 0
-        self.first_chunk = 0
-        self.overall = 0
-        self.err = None
-        self.code = 0
-
 def parse_args():
     parser = argparse.ArgumentParser(description="Load testing tool.")
     parser.add_argument("-f", type=str, help="Question File Location")
-    parser.add_argument("-s", type=str, default="https://solutions.ai/api/v1/chatqna", help="Server Address format")
+    parser.add_argument("-s", type=str, default="https://inteltoolkits.ai/api/v1/chatqna", help="Server Address format")
     parser.add_argument("-c", type=int, default=32, help="Concurrency Number")
     parser.add_argument("-d", type=str, default="30m", help="Execute Duration, when to stop the test")
     parser.add_argument("-u", type=str, default="0s", help="Worker startup delay time")
@@ -91,147 +90,222 @@ def parse_args():
     parser.add_argument("-b", type=str, default="uat.txt", help="Path to file with UAT")
     parser.add_argument("-x", type=int, default=0, help="Fix length of input query to X tokens (0 means no fixing)")
     parser.add_argument("-w", type=int, default=1, help="Warmup request per thread to skip")
+    parser.add_argument("-p", type=int, default=0, help="Number of processes to split the -c users across. Use it to override default settings (0 means use USERS_PER_PROCESS const)")
+    parser.add_argument("--ramp", type=str, default="2s", help="Spread worker starts over this time, on top of -u")
     return parser.parse_args()
 
 def duration_to_seconds(duration_str):
     units = {"s": 1, "m": 60, "h": 3600}
     return float(duration_str[:-1]) * units[duration_str[-1]]
 
-def collect_results(stop_event, result_queue, output_file):
-    with open(output_file, "w", newline="") as csvfile:
-        writer = csv.writer(csvfile)
-        while not stop_event.is_set() or not result_queue.empty():
-            try:
-                res = result_queue.get(timeout=0.1)
-                writer.writerow([res.question_len, res.answer_len, res.first_chunk, res.overall, res.err, res.code])
-                csvfile.flush()
-            except Empty:
-                continue
+def read_bearers(path, users):
+    with open(path) as f:
+        lines = [line.strip() for line in f]
+    return [lines[u] if u < len(lines) else "" for u in range(users)]
 
-def worker(wid, ctx, server, pool, result_queue, delay, tokenizer, bearer_file, warmup_req):
-    time.sleep(delay)
-    iteration = 0
-    bearer = linecache.getline(bearer_file, (wid + 1)).replace('\n','')
-    logging.info(f"[{wid}] worker started with {delay} delay")
-    if not bearer:
-        logging.error(f"[{wid}] no bearer, quitting")
-        return
+def backoff_s(consecutive_failures):
+    return min(BACKOFF_BASE_S * 2 ** (consecutive_failures - 1), BACKOFF_MAX_S) * (0.5 + random.random())
 
-    while not ctx.is_set():
-        question = pool.get()
-        res = call_chatqna(server, question, wid, tokenizer, bearer)
-        if iteration >= warmup_req and res.answer_len != 1 and res.code == 200 and not res.err:
-            result_queue.put(res)
-        if res.answer_len != 1 and res.code == 200 and not res.err:
-            iteration = iteration + 1
-        if ctx.is_set():
-            break
+def chunk_content(payload):
+    """Text of one streamed chunk; None for chunks without a delta (e.g. a usage-only chunk)."""
+    choices = payload.get("choices") or []
+    if not choices:
+        return None
+    return (choices[0].get("delta") or {}).get("content")
 
-def call_chatqna(url, question, wid, tokenizer, bearer):
-
-    headers = {"Content-Type": "application/json", "authorization": "Bearer " + bearer}
-    data = json.dumps({"text": question})
-
-    res = Result()
-    input_tokens = tokenizer.encode(question, add_special_tokens=False)
-    res.question_len = len(input_tokens)
-
-    start = time.time()
+async def call_chatqna(session, url, headers, body, proxy):
+    """One request on its own connection: (code, answer, first_chunk, overall, err)."""
+    chunks = []
+    first_chunk = 0.0
+    start = time.perf_counter()
     try:
-        with urllib3.warnings.catch_warnings():
-            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-            response = requests.post(url, headers=headers, data=data,
-                                     stream=True, verify=False,
-                                     timeout=(10, 180))
-        res.code = response.status_code
-        answer = ""
-        lines = ""
-        if response.status_code == 200:
-            reader = response.iter_lines()
-            for line in reader:
-                lines = lines + line.decode("unicode_escape")
+        async with session.post(url, headers=headers, data=body, proxy=proxy) as response:
+            if response.status != 200:
+                await response.read()
+                return response.status, "", 0.0, time.perf_counter() - start, None
+            async for line in response.content:
+                line = line.rstrip(b"\r\n")
                 if line == b"data: [DONE]":
                     break
                 if line.startswith(b"data: "):
-                    line = line[6:].decode("utf-8")
-                    line = json.loads(line)['choices'][0]['delta']['content']
-                    answer = answer + line
-                    if res.first_chunk == 0:
-                        res.first_chunk = time.time() - start
-                    logging.debug(f"[{wid}] A: {line}")
-            res.overall = time.time() - start
-            output_tokens = tokenizer.encode(answer, add_special_tokens=False)
-            res.answer_len = len(output_tokens)
-            if res.answer_len == 1:
-                logging.error(f"[{wid}] unexpected output {lines}")
-                os.kill(os.getpid(), signal.SIGUSR1)
-        elif response.status_code == 429:
-            logging.error(f"[{wid}] hitting ratelimiter, sleeping for 5 seconds")
-            time.sleep(5)
-        else:
-            totaltime = time.time() - start
-            logging.error(f"[{wid}] unexpected response code {response.status_code} after {totaltime}")
-            os.kill(os.getpid(), signal.SIGUSR1)
+                    content = chunk_content(json.loads(line[6:]))
+                    if content is None:
+                        continue
+                    chunks.append(content)
+                    if not first_chunk:
+                        first_chunk = time.perf_counter() - start
+            return 200, "".join(chunks), first_chunk, time.perf_counter() - start, None
+    # Like the threaded client: any failure is a counted error, never a dead worker.
     except Exception as e:
-        res.err = str(e)
-        logging.error(f"[{wid}] exception {e}")
-        os.kill(os.getpid(), signal.SIGUSR1)
+        return 0, "", first_chunk, time.perf_counter() - start, f"{type(e).__name__}: {e}"
 
-    return res
+async def worker(wid, users, args, questions, bearer, results, stop, start_at, end_at, proxy):
+    await asyncio.sleep(max(0.0, start_at - time.monotonic()))
+    logging.info(f"[{wid}] worker started")
+    headers = {"Content-Type": "application/json", "authorization": "Bearer " + bearer}
+    timeout = aiohttp.ClientTimeout(sock_connect=CONNECT_TIMEOUT_S, sock_read=READ_TIMEOUT_S)
+    # force_close: every request opens its own TCP and TLS connection, as an independent user would.
+    connector = aiohttp.TCPConnector(force_close=True, ssl=False, limit=0)
+    failures = 0
+    index = wid
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+        while not stop.is_set() and time.monotonic() < end_at:
+            q = index % len(questions)
+            index += users
+            body = json.dumps({"text": questions[q]})
+            code, answer, first_chunk, overall, err = await call_chatqna(session, args.s, headers, body, proxy)
+            results.put((wid, q, code, answer, first_chunk, overall, err))
+            if code == 429:
+                logging.error(f"[{wid}] hitting ratelimiter, sleeping for {RATE_LIMIT_SLEEP_S} seconds")
+                await asyncio.sleep(RATE_LIMIT_SLEEP_S)
+            elif code != 200 or err:
+                failures += 1
+                await asyncio.sleep(backoff_s(failures))
+            else:
+                failures = 0
 
-def signal_handler(var, signal, frame):
-    var[0] = var[0] + 1
+async def exit_with_parent(parent_pid):
+    # A SIGKILLed parent can't stop us, so stop sending load once it is gone.
+    while os.getppid() == parent_pid:
+        await asyncio.sleep(1)
+    os._exit(1)
+
+def run_workers(wids, users, args, questions, bearers, results, stop, start_at, end_at, proxy, parent_pid):
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    ramp = duration_to_seconds(args.ramp)
+    delay = duration_to_seconds(args.u)
+
+    async def run():
+        watchdog = asyncio.ensure_future(exit_with_parent(parent_pid))
+        await asyncio.gather(*(
+            worker(w, users, args, questions, bearers[w], results, stop,
+                   start_at + w * delay + ramp * w / users, end_at, proxy)
+            for w in wids
+        ))
+        watchdog.cancel()
+
+    asyncio.run(run())
+
+def proxy_for(url):
+    """The proxy requests would use for url, honouring no_proxy CIDR entries; None to go direct."""
+    import requests.utils
+    return requests.utils.select_proxy(url, requests.utils.get_environ_proxies(url))
+
+class Collector:
+    """Counts tokens and writes rows in the main process, off the request path."""
+
+    def __init__(self, writer, tokenizer, question_lens, warmup_req):
+        self.writer = writer
+        self.tokenizer = tokenizer
+        self.question_lens = question_lens
+        self.warmup_req = warmup_req
+        self.iterations = {}
+        self.failures = 0
+
+    def add(self, wid, q, code, answer, first_chunk, overall, err):
+        if code == 429:
+            return
+        answer_len = len(self.tokenizer.encode(answer, add_special_tokens=False)) if answer else 0
+        if code != 200 or err or answer_len == 1:
+            self.failures += 1
+            if err:
+                logging.error(f"[{wid}] exception {err}")
+            elif code != 200:
+                logging.error(f"[{wid}] unexpected response code {code} after {overall}")
+            else:
+                logging.error(f"[{wid}] unexpected output {answer!r}")
+            return
+        iteration = self.iterations.get(wid, 0)
+        self.iterations[wid] = iteration + 1
+        if iteration >= self.warmup_req:
+            self.writer.writerow([self.question_lens[q], answer_len, first_chunk, overall, None, code])
 
 def main():
     args = parse_args()
     print(' \n'.join(f'{k}: {v}' for k, v in vars(args).items()))
 
+    # Imported here so the spawned load processes, which re-import this module, skip it.
+    from transformers import AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(args.m)
 
     logging.basicConfig(stream=sys.stderr, level=logging.INFO)
-    stop_event = threading.Event()
-    signal.signal(signal.SIGINT, lambda s, f: stop_event.set())
+    interrupted = threading.Event()
+    signal.signal(signal.SIGINT, lambda s, f: interrupted.set())
+    signal.signal(signal.SIGTERM, lambda s, f: interrupted.set())
 
-    pool = QueryPool(args.f, args.x, tokenizer)
+    questions = list(QueryPool(args.f, args.x, tokenizer).questions)
+    question_lens = [len(tokenizer.encode(q, add_special_tokens=False)) for q in questions]
     num_workers = args.c
+    try:
+        bearers = read_bearers(args.b, num_workers)
+    except OSError as e:
+        logging.error(f"cannot read the bearer file {args.b}: {e}")
+        sys.exit(1)
+    missing = [w for w, bearer in enumerate(bearers) if not bearer]
+    if missing:
+        logging.error(f"{args.b} has a bearer for {num_workers - len(missing)} of {num_workers} workers "
+                      f"(one per line, missing from line {missing[0] + 1}); generate at least -c tokens")
+        sys.exit(1)
     duration = duration_to_seconds(args.d)
-    delay_unit = duration_to_seconds(args.u)
     output_file = f"./bench_{time.strftime('%m%d-%H%M')}_c-{num_workers}_d-{args.u}.result.csv"
-    result_queue = Queue()
 
-    failures_allowed = args.e
-    failed_count = [0]
+    ctx = multiprocessing.get_context("spawn")
+    results = ctx.Queue()
+    stop = ctx.Event()
+    processes = min(args.p, num_workers) if args.p > 0 else max(1, min(math.ceil(num_workers / USERS_PER_PROCESS), os.cpu_count() or 1))
+    start_at = time.monotonic() + SPAWN_HEADROOM_S
+    end_at = start_at + duration
+    proxy = proxy_for(args.s)
+    procs = [
+        ctx.Process(target=run_workers, args=(list(range(p, num_workers, processes)), num_workers, args,
+                                              questions, bearers, results, stop, start_at, end_at, proxy,
+                                              os.getpid()), daemon=True)
+        for p in range(processes)
+    ]
+    logging.info(f"{num_workers} workers in {processes} processes, proxy: {proxy or 'none'}")
+
     error = 0
-    signal.signal(signal.SIGUSR1, partial(signal_handler, failed_count))
-
-    with ThreadPoolExecutor(max_workers=num_workers) as executor:
-        collector_thread = threading.Thread(target=collect_results, args=(stop_event, result_queue, output_file))
-        collector_thread.start()
-
-        start_time = time.time()
-        futures = []
-        for i in range(num_workers):
-            delay = i * delay_unit
-            futures.append(
-                executor.submit(
-                    worker, i, stop_event, args.s, pool, result_queue, delay, tokenizer, args.b, args.w
-                )
-            )
-
-        while time.time() - start_time < duration and not stop_event.is_set():
-            time.sleep(1)
-            if failed_count[0] > failures_allowed:
-                print(f"allowed failures {failed_count[0]} exceeded, quitting")
-                executor.shutdown(wait=False, cancel_futures=True)
-                error = 1
-                break
-
-        stop_event.set()
-        for future in futures:
-            future.result()
-
-        collector_thread.join()
-        sys.exit(error)
+    try:
+        for proc in procs:
+            proc.start()
+        with open(output_file, "w", newline="") as csvfile:
+            collector = Collector(csv.writer(csvfile), tokenizer, question_lens, args.w)
+            while time.monotonic() < end_at and not interrupted.is_set():
+                try:
+                    collector.add(*results.get(timeout=0.5))
+                    csvfile.flush()
+                except queue.Empty:
+                    pass
+                if collector.failures > args.e:
+                    print(f"allowed failures {collector.failures} exceeded, quitting")
+                    error = 1
+                    break
+                dead = [p for p, proc in enumerate(procs) if proc.exitcode is not None]
+                if dead:
+                    logging.error(f"load process(es) {dead} exited early (exit codes "
+                                  f"{[procs[p].exitcode for p in dead]}), quitting")
+                    error = 1
+                    break
+            stop.set()
+            while True:
+                try:
+                    collector.add(*results.get_nowait())
+                except queue.Empty:
+                    break
+            # Like the threaded client, requests still in flight at the deadline are awaited but not recorded.
+            drain_until = time.monotonic() + DRAIN_TIMEOUT_S
+            while any(proc.is_alive() for proc in procs) and time.monotonic() < drain_until:
+                try:
+                    results.get(timeout=0.5)
+                except queue.Empty:
+                    pass
+    finally:
+        stop.set()
+        for proc in procs:
+            proc.join(timeout=5)
+            if proc.is_alive():
+                proc.terminate()
+    sys.exit(error)
 
 if __name__ == "__main__":
     main()

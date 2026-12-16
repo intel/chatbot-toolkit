@@ -79,14 +79,14 @@ through `pipeline_variant`.
 
 ## How the files map to `init` and flavours
 
-The core installer's `init` step (`es_auto_installer.sh init erag --flavour <type>`)
-copies `pipelines/<flavour>/config.yaml` verbatim into `env/<name>/config.erag.yaml`.
+The core installer's `init` step (`toolkit_manager.sh init chatbot --flavour <type>`)
+copies `pipelines/<flavour>/config.yaml` verbatim into `env/<name>/config.chatbot.yaml`.
 That file is a **flat** override surface loaded via `-e @file`, which shallow-merges -
 so every key in `config.yaml` must be a flat scalar. Do not introduce nested structures
 such as `pipeline: {type, variant}`; use `pipeline_type` and `pipeline_variant` as
 top-level keys.
 
-Whichever route is taken, `config.erag.yaml` is a **flat** override surface loaded via
+Whichever route is taken, `config.chatbot.yaml` is a **flat** override surface loaded via
 `-e @file`, which shallow-merges - so every key must be a flat scalar. Do not introduce
 nested structures such as `pipeline: {type, variant}`; use `pipeline_type` and
 `pipeline_variant` as top-level keys.
@@ -371,7 +371,7 @@ controller re-reconciles. The GMConnector CRD `metadata` is a permissive
 4. Add `config.yaml` (flat) with at least `pipeline_type: "<type>"`,
    `pipeline_variant: "base"`, the container `registry`/`tag`, `inference_models`, and
    the `deployment_dir`/`components_dir`/`pipelines_dir` path block, so the file works as
-   a drop-in `config.erag.yaml`.
+   a drop-in `config.chatbot.yaml`.
 5. Make sure every step `name:` is a registered GMC `StepNameType`, and every
    `<usvc>` resources key matches a service in `components/gmc/values.yaml` and has a
    `manifests_common/<name>-usvc.yaml.tpl`.

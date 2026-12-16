@@ -697,3 +697,14 @@ async def test_contextual_templates_survive_fingerprint_default(test_class):
     assert "Search results" not in system_msg.content
     expected_system = template_system_english_no_context.format().strip()
     assert system_msg.content == expected_system
+
+
+@pytest.mark.parametrize("metadata, expected_title", [
+    ({"object_name": "folder/Veldrix Tormanheim - Project Nexus.txt", "bucket_name": "default"}, '"Veldrix Tormanheim - Project Nexus"'),
+    ({"filename": "report.pdf", "object_name": "report.pdf", "bucket_name": "default"}, '"report"'),
+    ({"file_title": "Annual Report v1.2", "object_name": "report.pdf", "bucket_name": "default"}, '"Annual Report v1.2"'),
+])
+def test_parse_reranked_docs_title_from_file_name(test_class, metadata, expected_title):
+    doc = TextDoc(text="Body", metadata={**metadata, "citation_id": "1"})
+    result = test_class._parse_reranked_docs(DocList([doc]))
+    assert result.startswith(f"[1] ({metadata['bucket_name']}/{metadata['object_name']}) {expected_title}\n")

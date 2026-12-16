@@ -74,7 +74,7 @@ docker build -t ${REGISTRY}/chatbot-toolkit-embedding:${TAG} \
 docker push ${REGISTRY}/chatbot-toolkit-embedding:${TAG}
 ```
 
-Override the image in `env/<name>/config.erag.yaml`:
+Override the image in `env/<name>/config.chatbot.yaml`:
 
 ```yaml
 registry: docker.io/myorg

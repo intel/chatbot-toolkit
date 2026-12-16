@@ -93,6 +93,37 @@ def test_get_gmconnector_propagates_other_api_errors():
             K8sHelper().get_gmconnector("chatqna")
 
 
+def _pod(name, lines=(), error=None):
+    pod = MagicMock()
+    pod.name = name
+    pod.logs.side_effect = error
+    pod.logs.return_value = iter(lines)
+    return pod
+
+
+def test_get_pod_logs_skips_a_pod_whose_container_has_not_started():
+    """A replica the autoscaler has just added has no logs yet; the other pods are still read."""
+    starting = _pod("extractor-b", error=kr8s.ServerError(
+        'container "edp-text-extractor" in pod "extractor-b" is waiting to start: ContainerCreating'))
+    pods = [_pod("extractor-a", ["start fetch", "Saved file"]), starting]
+
+    with patch("tests.e2e.helpers.k8s_helper.kr8s.get", return_value=iter(pods)):
+        logs = K8sHelper().get_pod_logs("edp", "app.kubernetes.io/name=edp-text-extractor", since_seconds=60)
+
+    assert logs == [{"pod": "extractor-a", "logs": "start fetch\nSaved file"}]
+
+
+def test_get_pod_logs_propagates_other_api_errors():
+    """A denied log read is a cluster problem to surface, not a pod that is still starting."""
+    denied = _pod("extractor-a", error=kr8s.ServerError(
+        'pods "extractor-a" is forbidden: cannot get resource "pods/log"',
+        response=MagicMock(status_code=403)))
+
+    with patch("tests.e2e.helpers.k8s_helper.kr8s.get", return_value=iter([denied])):
+        with pytest.raises(kr8s.ServerError):
+            K8sHelper().get_pod_logs("edp", "app.kubernetes.io/name=edp-text-extractor")
+
+
 def test_setup_skips_a_guard_that_is_not_deployed():
     fingerprint = MagicMock()
     guard_helper = GuardHelper(MagicMock(), fingerprint, deployed_guards=(GuardType.INPUT,))

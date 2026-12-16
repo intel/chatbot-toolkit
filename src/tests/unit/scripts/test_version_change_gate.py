@@ -52,7 +52,7 @@ _PLAY = """
     - ansible.builtin.set_fact:
         _layer_class: "{{ fixture_layer_class }}"
         _layer_records: "{{ fixture_layer_records }}"
-        _layer_release: {erag: "3.1.1"}
+        _layer_release: {chatbot: "3.1.1"}
         _upgrade_force: "{{ fixture_force }}"
     - ansible.builtin.set_fact:
         _upgrade_gate: "{{ fixture_gate }}"
@@ -67,7 +67,7 @@ _PLAY = """
       always:
         - ansible.builtin.copy:
             content: >-
-              {{ {'version_change': erag_version_change | default(none),
+              {{ {'version_change': chatbot_version_change | default(none),
                   'snapshot_calls': _stub_snapshot_calls | default(0) | int,
                   'verdict': (_upgrade_consistency_result | default({})).verdict | default(none),
                   'gate': _upgrade_gate | default(none)} | to_json }}
@@ -101,8 +101,8 @@ def _run(tmp_path, run_class, snapshots, record_version="3.1.0", target=None, fo
     extra = {
         "env_dir": str(tmp_path),
         "tmp_dir": str(tmp_path / "tmp"),
-        "fixture_layer_class": {"erag": run_class},
-        "fixture_layer_records": {"erag": {"version": record_version, "targetVersion": target or "3.1.1"}},
+        "fixture_layer_class": {"chatbot": run_class},
+        "fixture_layer_records": {"chatbot": {"version": record_version, "targetVersion": target or "3.1.1"}},
         "fixture_force": force,
         "fixture_gate": gate,
         "fixture_snapshots": snapshots,
@@ -155,7 +155,7 @@ def test_force_passes_and_records_the_bypass(tmp_path):
     proc, out = _run(tmp_path, "upgrade", [_counts(5), _counts(3)], force=True,
                      gate={"forcedChecks": ["platform/other"]})
     assert proc.returncode == 0, proc.stdout
-    assert out["gate"]["forcedChecks"] == ["platform/other", "erag/data_consistency"]
+    assert out["gate"]["forcedChecks"] == ["platform/other", "chatbot/data_consistency"]
     assert not (tmp_path / "reports" / _PENDING).exists()
 
 

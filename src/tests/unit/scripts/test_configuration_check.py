@@ -38,8 +38,8 @@ _PLAY = """
         _upgrade_verdicts: []
     - ansible.builtin.include_tasks: "{{ layer_dir }}/upgrade_checks/configuration.yaml"
       vars:
-        upgrade_check_layer: erag
-        _layer_dirs: {erag: "{{ layer_dir }}"}
+        upgrade_check_layer: chatbot
+        _layer_dirs: {chatbot: "{{ layer_dir }}"}
     - ansible.builtin.copy:
         content: "{{ _upgrade_verdicts | to_json }}"
         dest: "{{ out }}"
@@ -68,7 +68,7 @@ def _check(tmp_path, version, **config):
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (verdict,) = json.loads((tmp_path / "out.json").read_text())
-    assert (verdict["layer"], verdict["check"]) == ("erag", "configuration")
+    assert (verdict["layer"], verdict["check"]) == ("chatbot", "configuration")
     return verdict
 
 

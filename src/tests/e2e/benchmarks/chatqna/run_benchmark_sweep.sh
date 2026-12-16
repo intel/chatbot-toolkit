@@ -15,7 +15,7 @@
 #   KEYCLOAK_REALM_ADMIN_PASSWORD  – Realm admin password
 #
 # Optional environment variables (defaults shown):
-#   ERAG_DOMAIN_NAME             – Chatbot Toolkit domain (default: solutions.ai)
+#   ERAG_DOMAIN_NAME             – Chatbot Toolkit domain (default: inteltoolkits.ai)
 #   HF_TOKEN                     – HuggingFace token, needed for gated models
 #   BENCHMARK_DURATION           – Duration per run      (default: 10m)
 #   UAT_FILE                     – Path for token storage (default: /tmp/uat.txt)
@@ -41,7 +41,7 @@
 #                            SWEEP_INPUT_TOKENS=128 SWEEP_OUTPUT_TOKENS=128
 #   SWEEP_TOP_N, SWEEP_K, SWEEP_Q_FILES – edited in-script (top of file)
 #
-# Per LLM switch this script mirrors what `es_auto_installer.sh install application`
+# Per LLM switch this script mirrors what `toolkit_manager.sh install chatbot`
 # does for the LLM role only:
 #   1. undeploy the currently-served LLM via `model-manager undeploy --wait`
 #      (MM_CONFIG points at ${ERAG_ENV_DIR}/models-rag.yaml so the same catalog
@@ -143,7 +143,7 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 # Runtime settings (override via env vars)
 # ─────────────────────────────────────────────────────────────────────────────
-ERAG_DOMAIN="${ERAG_DOMAIN_NAME:-solutions.ai}"
+ERAG_DOMAIN="${ERAG_DOMAIN_NAME:-inteltoolkits.ai}"
 # Keep ERAG_DOMAIN_NAME exported so helper scripts (generate_uat_to_file.sh,
 # prepare_*.sh, add_cert_to_ca.sh) pick up the same domain when this script
 # only sets the default via ERAG_DOMAIN.
@@ -154,23 +154,23 @@ TARGET_VECTORS="${TARGET_VECTORS:-1000000}"
 RESULTS_ROOT="${RESULTS_DIR:-}"
 
 # Auto-locate model-manager relative to this script — this file lives at
-# <parent-repo>/ext/enterprise.ai-erag/src/tests/e2e/benchmarks/chatqna/, so
+# <parent-repo>/ext/chatbot-toolkit/src/tests/e2e/benchmarks/chatqna/, so
 # the top-level model-manager entry-point is 7 levels up. Falls back to the
-# canonical checkout under ext/enterprise.ai-inference/model_manager/. The
+# canonical checkout under ext/inference-toolkit/model_manager/. The
 # MODEL_MANAGER env var stays as an escape hatch for non-standard layouts
 # but is not documented as user-facing configuration.
 if [[ -z "${MODEL_MANAGER:-}" ]]; then
     if [[ -x "${SCRIPT_DIR}/../../../../../../../model-manager" ]]; then
         MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../../model-manager"
-    elif [[ -x "${SCRIPT_DIR}/../../../../../../enterprise.ai-inference/model_manager/model-manager" ]]; then
-        MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../enterprise.ai-inference/model_manager/model-manager"
+    elif [[ -x "${SCRIPT_DIR}/../../../../../../inference-toolkit/model_manager/model-manager" ]]; then
+        MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../inference-toolkit/model_manager/model-manager"
     else
         MODEL_MANAGER="${SCRIPT_DIR}/../../../../../../../model-manager"   # keep for the error message below
     fi
 fi
 # Name of your env folder under the repo's top-level env/ directory (local,
 # mytest, …). Its models-rag.yaml catalog — seeded/edited by the installer's
-# `install application` path — is read here and passed to model-manager via
+# `install chatbot` path — is read here and passed to model-manager via
 # MM_CONFIG below.
 ENV_ROOT="${SCRIPT_DIR}/../../../../../../../env"
 ERAG_ENV_NAME="${ERAG_ENV_NAME:-local}"
@@ -318,7 +318,7 @@ check_prerequisites() {
     if [[ ! -x "$MODEL_MANAGER" ]]; then
         log_error "model-manager CLI not found. Auto-detection looked for:"
         log_error "  ${SCRIPT_DIR}/../../../../../../../model-manager"
-        log_error "  ${SCRIPT_DIR}/../../../../../../enterprise.ai-inference/model_manager/model-manager"
+        log_error "  ${SCRIPT_DIR}/../../../../../../inference-toolkit/model_manager/model-manager"
         log_error "This script expects the Toolkit Manager repo layout."
         errors=$((errors + 1))
     else
@@ -332,7 +332,7 @@ check_prerequisites() {
     elif [[ ! -f "$MODELS_YAML" ]]; then
         log_error "models.yaml not found at: $MODELS_YAML"
         log_error "  Check ERAG_ENV_NAME, or override with: MODELS_YAML=/path/to/models.yaml"
-        log_error "  (default expects env/<ERAG_ENV_NAME>/models-rag.yaml seeded by 'es_auto_installer.sh install application')"
+        log_error "  (default expects env/<ERAG_ENV_NAME>/models-rag.yaml seeded by 'toolkit_manager.sh install chatbot')"
         errors=$((errors + 1))
     else
         log_ok "env: ${ERAG_ENV_NAME} (${ERAG_ENV_DIR})"

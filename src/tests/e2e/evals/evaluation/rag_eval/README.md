@@ -59,7 +59,7 @@ Export the `PYTHONPATH` environment variable pointing to the `src` folder in thi
 
 ### Launch Service of RAG System
 
-Please refer to this [guide](../../../../../../docs/deploy/install_rag.md) to launch the service of RAG system.
+Please refer to this [guide](../../../../../../docs/deployment/install-rag.md) to launch the service of RAG system.
 
 > [!WARNING]
 > The RAG service must be accessible locally. Ensure no network restrictions or proxies block local access.
@@ -67,14 +67,14 @@ Please refer to this [guide](../../../../../../docs/deploy/install_rag.md) to la
 If your system uses a proxy, ensure the no_proxy environment variable includes the following to allow local access without proxying:
 
 ```sh
-export no_proxy=localhost,127.0.0.1,solutions.ai,s3.solutions.ai,keycloak.solutions.ai
+export no_proxy=localhost,127.0.0.1,inteltoolkits.ai,s3.inteltoolkits.ai,keycloak.inteltoolkits.ai
 ```
 
 > [!IMPORTANT]
 > **Configure /etc/hosts**: Ensure that the RAG system domains are added to your `/etc/hosts` file to resolve to localhost.
 > For example, the updated file content should resemble the following:
 > ```
-> 127.0.0.1 solutions.ai grafana.solutions.ai keycloak.solutions.ai s3.solutions.ai minio.solutions.ai
+> 127.0.0.1 inteltoolkits.ai grafana.inteltoolkits.ai keycloak.inteltoolkits.ai s3.inteltoolkits.ai minio.inteltoolkits.ai
 > ```
 
 ### Launch Service of LLM-as-a-Judge
@@ -217,7 +217,7 @@ python eval_multihop.py --help
 | ------------------------- |---------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
 | `--output_dir`            | `./output`                                        | Directory to save evaluation results                                                                                                 |
 | `--auth_file`             | `env/local/logs/rag/default_credentials.txt`      | Path to credentials file with `KEYCLOAK_CHATTOOL_ADMIN_USERNAME` and `KEYCLOAK_CHATTOOL_ADMIN_PASSWORD`                                      |
-| `--cluster_config_file`   | `env/local`                                       | Path to directory containing `global_config.yaml`, `config.erag.yaml`, and `config.inference.yaml`                                   |
+| `--cluster_config_file`   | `env/local`                                       | Path to directory containing `global_config.yaml`, `config.chatbot.yaml`, and `config.inference.yaml`                                   |
 | `--dataset_path`          | `multihop_dataset/MultiHopRAG.json`               | Path to the evaluation dataset                                                                                                       |
 | `--docs_path`             | `multihop_dataset/corpus.json`                    | Path to the documents for retrieval                                                                                                  |
 | `--limits`                | `100`                                             | Number of queries to evaluate (0 means evaluate all; default: 100)                                                                   |
@@ -356,7 +356,7 @@ This section outlines how to run MultiHop evaluation of the RAG pipeline using [
     > ```
     > This typically means your `no_proxy` environment variable is not configured correctly. Ensure it includes all required domains:
     > ```bash
-    > export no_proxy=localhost,127.0.0.1,solutions.ai,s3.solutions.ai,keycloak.solutions.ai
+    > export no_proxy=localhost,127.0.0.1,inteltoolkits.ai,s3.inteltoolkits.ai,keycloak.inteltoolkits.ai
     > ```
     > Then retry the evaluation.
 

@@ -32,7 +32,7 @@
         name: "{{ backup_hook_args.secret }}"
         namespace: "{{ backup_hook_args.namespace }}"
         labels:
-          toolkit-manager.intel.com/layer: erag
+          toolkit-manager.intel.com/layer: chatbot
       data:
         cluster.json: "{{ _pgc_definition | to_json | b64encode }}"
   vars:

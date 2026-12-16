@@ -5,7 +5,7 @@
 # Toolkit Manager compares these files with the copy saved by the last
 # successful install or upgrade and evaluates the rules below.
 files:
-  - config.erag.yaml
+  - config.chatbot.yaml
   # The model catalog. Edits no rule below covers are listed in the check's verdict.
   - models-rag.yaml
 
@@ -13,7 +13,7 @@ rules:
   # Stored vectors are comparable only with queries embedded by the same model.
   # The facts it sets are rendered by app_ui as the re-ingestion banner.
   - id: EMBEDDING_MODEL_CHANGED
-    key: config.erag.yaml:inference_models[role=embedding].name
+    key: config.chatbot.yaml:inference_models[role=embedding].name
     verdict: advisory
     message: >-
       Embedding model changed from '{old}' to '{new}'. Existing documents may
@@ -27,10 +27,10 @@ rules:
       embedding_migration_old_model: "{old}"
       embedding_migration_new_model: "{new}"
 
-  # Compared only when config.erag.yaml sets it; a dimension derived from the
+  # Compared only when config.chatbot.yaml sets it; a dimension derived from the
   # embedding model is resolved later in the run.
   - id: VECTOR_DIMS_CHANGED
-    key: config.erag.yaml:vector_databases_vector_dims
+    key: config.chatbot.yaml:vector_databases_vector_dims
     verdict: blocking
     message: >-
       Vector dimension changed from {old} to {new}. The vector store index was
@@ -39,7 +39,7 @@ rules:
   # A first pin replaces a dimension derived from the embedding model, which
   # the saved state does not hold, so whether it differs cannot be told here.
   - id: VECTOR_DIMS_PINNED
-    key: config.erag.yaml:vector_databases_vector_dims
+    key: config.chatbot.yaml:vector_databases_vector_dims
     when: set
     message: >-
       vector_databases_vector_dims is now set to {new}. Make sure it equals the
@@ -49,7 +49,7 @@ rules:
   # Clearing the pin lets the run derive the dimension from the embedding model
   # again, which may differ from the pinned one.
   - id: VECTOR_DIMS_UNPINNED
-    key: config.erag.yaml:vector_databases_vector_dims
+    key: config.chatbot.yaml:vector_databases_vector_dims
     when: cleared
     message: >-
       vector_databases_vector_dims {old} is no longer set; the dimension is now

@@ -8,7 +8,7 @@ fullnameOverride: "nats"
 
 image:
   repository: nats
-  tag: "2.10-alpine"
+  tag: "2.15.3-alpine"
   pullPolicy: IfNotPresent
 
 boxImage:
@@ -18,7 +18,7 @@ boxImage:
 
 exporterImage:
   repository: natsio/prometheus-nats-exporter
-  tag: "0.15.0"
+  tag: "0.20.3"
   pullPolicy: IfNotPresent
 
 # Clustering. Single-server is the default so the component deploys on

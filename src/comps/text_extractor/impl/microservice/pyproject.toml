@@ -55,7 +55,7 @@ dependencies = [
     "h11>=0.16.0,<1",
     "transformers>=5.10.0,<6",
     "markitdown>=0.1.6,<1",
-    "setuptools>=80.10.2,<81",     # security update
+    "setuptools>=84.1.0,<85",     # security update
     "requests>=2.34.2,<3",
     "urllib3>=2.8.0,<3",
     "opencv-python>=4.13.0.90,<5",
@@ -74,7 +74,7 @@ test = [
     "opentelemetry-api>=1.39.1,<2",
     "opentelemetry-exporter-otlp>=1.39.1,<2",
     "opentelemetry-sdk>=1.39.1,<2",
-    "setuptools>=80.10.2,<81",
+    "setuptools>=84.1.0,<85",
 ]
 
 [dependency-groups]

@@ -30,8 +30,17 @@ def milvus_env(monkeypatch):
     monkeypatch.delenv("VECTOR_ALGORITHM", raising=False)
     monkeypatch.delenv("VECTOR_DISTANCE_METRIC", raising=False)
     monkeypatch.delenv("VECTOR_DIMS", raising=False)
+    monkeypatch.delenv("EMBEDDING_MODEL_NAME", raising=False)
     for name in ("VECTOR_HNSW_M", "VECTOR_HNSW_EF_CONSTRUCTION", "VECTOR_HNSW_EF_RUNTIME", "VECTOR_HNSW_EPSILON"):
         monkeypatch.delenv(name, raising=False)
+
+
+def described(dims=768):
+    """A /collections/describe payload whose embedding field has the given dimension."""
+    return {"fields": [
+        {"name": "id", "type": "Int64"},
+        {"name": "embedding", "type": "FloatVector", "params": [{"key": "dim", "value": str(dims)}]},
+    ]}
 
 
 class Seq(list):
@@ -69,7 +78,7 @@ class FakeResponse:
 
 @pytest.fixture
 def http():
-    fake = FakeHttp({"/collections/has": {"has": True}})
+    fake = FakeHttp({"/collections/has": {"has": True}, "/collections/describe": described()})
     with mock.patch(
         "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
         return_value=fake,
@@ -163,6 +172,7 @@ def test_vector_schema_from_env(milvus_env, http, monkeypatch):
     monkeypatch.setenv("VECTOR_DIMS", "1024")
     monkeypatch.setenv("VECTOR_DATATYPE", "FLOAT32")
     monkeypatch.setenv("VECTOR_DISTANCE_METRIC", "COSINE")
+    http.payloads["/collections/describe"] = described(1024)
 
     assert ConnectorMilvus()._vector_schema_from_env() == {
         "algorithm": "HNSW",
@@ -175,6 +185,63 @@ def test_vector_schema_from_env(milvus_env, http, monkeypatch):
 def test_existing_collection_is_not_recreated(milvus_env, http):
     ConnectorMilvus()
     assert http.bodies("/collections/create") == []
+    assert http.bodies("/collections/drop") == []
+    assert len(http.bodies("/collections/describe")) == 1
+
+
+def test_existing_collection_with_other_dims_fails_at_startup(milvus_env, monkeypatch):
+    monkeypatch.setenv("VECTOR_DIMS", "1024")
+    fake = FakeHttp({"/collections/has": {"has": True}, "/collections/describe": described(768)})
+    with mock.patch(
+        "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
+        return_value=fake,
+    ):
+        with pytest.raises(RuntimeError, match="dimension 768, but VECTOR_DIMS is 1024"):
+            ConnectorMilvus()
+    assert fake.bodies("/collections/drop") == []
+    assert fake.bodies("/collections/create") == []
+
+
+@pytest.mark.parametrize("model, dims, expected", [
+    ("nomic-embed", 768, "vdb_nomic_embed_768"),
+    ("e5-large-instruct", 1024, "vdb_e5_large_instruct_1024"),
+    ("BAAI/bge-base-en-v1.5", 768, "vdb_baai_bge_base_en_v1_5_768"),
+])
+def test_default_collection_name_carries_model_and_dims(milvus_env, monkeypatch, model, dims, expected):
+    monkeypatch.delenv("MILVUS_VECTOR_COLLECTION")
+    monkeypatch.setenv("EMBEDDING_MODEL_NAME", model)
+    monkeypatch.setenv("VECTOR_DIMS", str(dims))
+    fake = FakeHttp({"/collections/has": {"has": False}})
+    with mock.patch(
+        "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
+        return_value=fake,
+    ):
+        connector = ConnectorMilvus()
+    assert connector.collection_name == expected
+    assert fake.bodies("/collections/create")[0]["collectionName"] == expected
+
+
+def test_same_dims_model_switch_gets_a_new_collection(milvus_env, monkeypatch):
+    monkeypatch.delenv("MILVUS_VECTOR_COLLECTION")
+    names = []
+    for model in ("nomic-embed", "bge-base-en"):
+        monkeypatch.setenv("EMBEDDING_MODEL_NAME", model)
+        with mock.patch(
+            "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
+            return_value=FakeHttp({"/collections/has": {"has": False}}),
+        ):
+            names.append(ConnectorMilvus().collection_name)
+    assert names[0] != names[1]
+
+
+def test_unreadable_dims_do_not_block_startup(milvus_env, monkeypatch, caplog):
+    fake = FakeHttp({"/collections/has": {"has": True}, "/collections/describe": {"fields": []}})
+    with mock.patch(
+        "comps.vectorstores.utils.connectors.connector_milvus.urllib3.PoolManager",
+        return_value=fake,
+    ):
+        ConnectorMilvus()
+    assert "skipping the dimension check" in caplog.text
 
 
 def test_hnsw_index_and_search_params(milvus_env, monkeypatch):
@@ -389,19 +456,16 @@ def _siblings_http(search_hit, query_pages):
     })
 
 
-def test_siblings_pick_nearest_chunk_on_each_side(milvus_env):
+@pytest.mark.parametrize("encode", [lambda m: m, json.dumps], ids=["dict", "json_string"])
+def test_siblings_pick_nearest_chunk_on_each_side(milvus_env, encode):
+    def row(id_, text, start_index):
+        return {"id": id_, "text": text, "metadata": encode({"file_id": "f1", "start_index": start_index})}
+
     fake = _siblings_http(
-        {"id": 7, "distance": 0.1, "text": "match",
-         "metadata": {"file_id": "f1", "start_index": 100}},
+        {**row(7, "match", 100), "distance": 0.1},
         [
-            [
-                {"id": 1, "text": "far before", "metadata": {"file_id": "f1", "start_index": 10}},
-                {"id": 2, "text": "just before", "metadata": {"file_id": "f1", "start_index": 90}},
-            ],
-            [
-                {"id": 4, "text": "far after", "metadata": {"file_id": "f1", "start_index": 300}},
-                {"id": 3, "text": "just after", "metadata": {"file_id": "f1", "start_index": 110}},
-            ],
+            [row(1, "far before", 10), row(2, "just before", 90)],
+            [row(4, "far after", 300), row(3, "just after", 110)],
         ],
     )
     with mock.patch(
@@ -412,6 +476,7 @@ def test_siblings_pick_nearest_chunk_on_each_side(milvus_env):
         result = asyncio.run(connector.similarity_search_with_siblings("q", [0.1], k=1))
 
     assert [doc.text for doc in result.sibling_docs["7"]] == ["just before", "just after"]
+    assert [doc.metadata["start_index"] for doc in result.sibling_docs["7"]] == [90, 110]
     assert fake.bodies("/entities/query")[0]["filter"] == (
         'metadata["file_id"] == "f1" and metadata["start_index"] < 100'
     )
