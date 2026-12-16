@@ -234,3 +234,65 @@ Usage: {{ include "manifest.balloons.initContainer" . }}
       memory: 128Mi
 {{- end -}}
 {{- end -}}
+
+{{- /*
+A guard's ScaledObject: KEDA scales the scanner deployment on its mean request
+latency over 1m, desired = ceil(latency / hpa.averageValue). Not with bearer auth
+(OpenShift): the guards then keep their replicas.
+Args: (list filename name deployment service scaleUpWindowSeconds .)
+*/}}
+{{- define "manifest.guardScaledObject" -}}
+{{- $filename := index . 0 }}{{- $name := index . 1 }}{{- $deployment := index . 2 }}
+{{- $service := index . 3 }}{{- $upWindow := index . 4 }}{{- $ := index . 5 }}
+{{- if and $.Values.hpa_enabled (not $.Values.keda.prometheus.bearerAuth) }}
+{{- $hpa := (index ($.Values.services | default dict) $filename | default dict).hpa | default dict }}
+{{- $sel := printf `service="%s",namespace="%s",handler!~"/metrics|/v1/health_check|none"` $service ($.Values.namespace | default "chatqna") }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  labels:
+  {{- include "manifest.labels" (list $filename $) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $deployment }}
+  minReplicaCount: {{ $hpa.minReplicas | default 1 }}
+  maxReplicaCount: {{ $hpa.maxReplicas | default 3 }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+      {{- if $hpa.behavior }}
+        {{- toYaml $hpa.behavior | nindent 8 }}
+      {{- else }}
+        scaleDown:
+          stabilizationWindowSeconds: 60
+          policies:
+          - type: Percent
+            value: 25
+            periodSeconds: 60
+          - type: Pods
+            value: 1
+            periodSeconds: 60
+        scaleUp:
+          selectPolicy: Max
+          stabilizationWindowSeconds: {{ $upWindow }}
+          policies:
+          - type: Percent
+            value: 50
+            periodSeconds: 60
+          - type: Pods
+            value: 1
+            periodSeconds: 60
+      {{- end }}
+  triggers:
+  - type: prometheus
+    name: request-latency
+    metricType: AverageValue
+    metadata:
+      serverAddress: {{ required "keda.prometheus.serverAddress is required with hpa_enabled" $.Values.keda.prometheus.serverAddress | quote }}
+      query: {{ printf `avg(rate(http_request_duration_seconds_sum{%[1]s}[1m])) / (0.001 + avg(rate(http_request_duration_seconds_count{%[1]s}[1m])))` $sel | quote }}
+      threshold: {{ $hpa.averageValue | default 1 | toString | quote }}
+{{- end }}
+{{- end }}
