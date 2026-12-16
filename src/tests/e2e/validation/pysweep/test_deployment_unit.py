@@ -18,11 +18,9 @@ from tests.e2e.validation.pysweep.test_pysweep_bench_unit import _client
 
 
 class Cluster:
-    def __init__(self, hosts=("keycloak.box.example",), backend_ready=1, bearer="true", seaweedfs=True):
+    def __init__(self, hosts=("keycloak.box.example",), backend_ready=1):
         self.hosts = list(hosts)
         self.backend_ready = backend_ready
-        self.bearer = bearer
-        self.seaweedfs = seaweedfs
         self.secret = {"KEYCLOAK_CHATTOOL_ADMIN_USERNAME": "chattool-admin", "KEYCLOAK_CHATTOOL_ADMIN_PASSWORD": 'p"w'}
 
 
@@ -39,18 +37,13 @@ def cluster(monkeypatch):
             raise kr8s.NotFoundError("edp-backend")
         return SimpleNamespace(raw={"status": {"readyReplicas": state.backend_ready}})
 
-    def configmap(name, namespace=None):
-        return SimpleNamespace(raw={"data": {"USE_BEARER_TOKEN_AUTH": state.bearer}})
-
     def secret(name, namespace=None):
         assert (namespace, name) == (dep.KEYCLOAK_NAMESPACE, dep.CREDENTIALS_SECRET)
         return SimpleNamespace(raw={"data": {k: base64.b64encode(v.encode()).decode() for k, v in state.secret.items()}})
 
     monkeypatch.setattr(dep.HTTPRoute, "get", staticmethod(route))
     monkeypatch.setattr(dep.kr8s.objects.Deployment, "get", staticmethod(backend))
-    monkeypatch.setattr(dep.kr8s.objects.ConfigMap, "get", staticmethod(configmap))
     monkeypatch.setattr(dep.kr8s.objects.Secret, "get", staticmethod(secret))
-    monkeypatch.setattr(dep.kr8s, "get", lambda kind, namespace=None: ["seaweedfs-master"] if state.seaweedfs else [])
     dep.configure()
     yield state
     dep.configure()
@@ -69,15 +62,10 @@ def test_a_route_without_a_keycloak_host_names_the_override(cluster):
 
 
 @allure.feature("pysweep")
-@pytest.mark.parametrize("ready, bearer, seaweedfs, expected", [
-    (1, "true", True, (True, True, "seaweedfs")),
-    (0, "false", True, (False, False, "seaweedfs")),
-    (1, "false", False, (True, False, "s3")),
-    (None, "true", True, (False, False, "seaweedfs")),
-])
-def test_edp_state_comes_from_its_backend_and_configmap(cluster, ready, bearer, seaweedfs, expected):
-    cluster.backend_ready, cluster.bearer, cluster.seaweedfs = ready, bearer, seaweedfs
-    assert dep.discover_edp() == expected
+@pytest.mark.parametrize("ready, expected", [(1, True), (0, False), (None, False)])
+def test_edp_is_enabled_when_its_backend_is_ready(cluster, ready, expected):
+    cluster.backend_ready = ready
+    assert dep.discover_edp_enabled() is expected
 
 
 @allure.feature("pysweep")
@@ -85,7 +73,7 @@ def test_overrides_win_and_are_recorded(cluster):
     config = dep.discover(domain="split.dns", edp=False)
     assert (config.base_domain_name, config.edp_enabled) == ("split.dns", False)
     assert config.provenance()["base_domain_name"] == {"value": "split.dns", "source": "override"}
-    assert config.provenance()["edp_rbac_enabled"] == {"value": True, "source": "cluster"}
+    assert config.provenance()["edp_enabled"] == {"value": False, "source": "override"}
 
 
 @allure.feature("pysweep")
@@ -97,8 +85,7 @@ def test_deployment_config_fills_the_suite_cfg_once(cluster, monkeypatch):
     dep.deployment_config()
     dep.deployment_config()
     assert len(calls) == 1
-    assert (cfg["base_domain_name"], cfg["edp_enabled"], cfg["edp_rbac_enabled"], cfg["edp_storage_type"]) == (
-        "box.example", True, True, "seaweedfs")
+    assert (cfg["base_domain_name"], cfg["edp_enabled"]) == ("box.example", True)
 
 
 @allure.feature("pysweep")

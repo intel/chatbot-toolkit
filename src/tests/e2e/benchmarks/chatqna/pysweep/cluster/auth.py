@@ -85,8 +85,6 @@ REQUIRED_ACCESS = [
     RequiredAccess("get", "httproutes", KEYCLOAK_NAMESPACE, group="gateway.networking.k8s.io",
                    reason="the deployment's domain, from the keycloak.<domain> route"),
     RequiredAccess("get", "deployments", "edp", group="apps", reason="whether EDP is deployed and Ready"),
-    RequiredAccess("get", "configmaps", "edp", reason="whether EDP uploads need a bearer token"),
-    RequiredAccess("list", "statefulsets", "seaweedfs", group="apps", reason="EDP's storage type"),
 ]
 
 

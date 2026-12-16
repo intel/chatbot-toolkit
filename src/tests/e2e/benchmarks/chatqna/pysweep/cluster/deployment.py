@@ -18,8 +18,6 @@ KEYCLOAK_HOST_PREFIX = "keycloak."
 CREDENTIALS_SECRET = "chattool-credentials"
 EDP_NAMESPACE = "edp"
 EDP_BACKEND = "edp-backend"
-EDP_CONFIGMAP = "edp-configmap"
-SEAWEEDFS_NAMESPACE = "seaweedfs"
 CLUSTER, OVERRIDE = "cluster", "override"
 
 
@@ -42,8 +40,6 @@ class DeploymentConfig:
 
     base_domain_name: str
     edp_enabled: bool
-    edp_rbac_enabled: bool
-    edp_storage_type: str
     sources: dict[str, str] = field(default_factory=dict)
 
     def provenance(self) -> dict:
@@ -72,25 +68,17 @@ def discover_base_domain() -> str:
     return host.removeprefix(KEYCLOAK_HOST_PREFIX)
 
 
-def discover_edp() -> tuple[bool, bool, str]:
-    """``(enabled, rbac_enabled, storage_type)``: EDP counts as enabled when its backend is deployed and Ready."""
+def discover_edp_enabled() -> bool:
+    """EDP counts as enabled when its backend is deployed and Ready."""
     try:
         backend = kr8s.objects.Deployment.get(EDP_BACKEND, namespace=EDP_NAMESPACE)
     except kr8s.NotFoundError:
-        return False, False, "seaweedfs"
+        return False
     except Exception as exc:  # noqa: BLE001
         raise DeploymentDiscoveryError(
             f"Cannot read Deployment {EDP_NAMESPACE}/{EDP_BACKEND} ({exc}); pass --edp or --no-edp."
         ) from exc
-    enabled = (backend.raw.get("status", {}).get("readyReplicas") or 0) > 0
-    try:
-        data = kr8s.objects.ConfigMap.get(EDP_CONFIGMAP, namespace=EDP_NAMESPACE).raw.get("data") or {}
-    except Exception as exc:  # noqa: BLE001
-        raise DeploymentDiscoveryError(f"Cannot read ConfigMap {EDP_NAMESPACE}/{EDP_CONFIGMAP} ({exc}).") from exc
-    # The EDP chart sets USE_BEARER_TOKEN_AUTH only with edp_rbac_enabled on SeaweedFS storage.
-    rbac = str(data.get("USE_BEARER_TOKEN_AUTH", "false")).lower() == "true"
-    seaweedfs = bool(list(kr8s.get("statefulsets", namespace=SEAWEEDFS_NAMESPACE)))
-    return enabled, rbac, "seaweedfs" if seaweedfs else "s3"
+    return (backend.raw.get("status", {}).get("readyReplicas") or 0) > 0
 
 
 def discover(domain: str | None = None, edp: bool | None = None) -> DeploymentConfig:
@@ -101,12 +89,12 @@ def discover(domain: str | None = None, edp: bool | None = None) -> DeploymentCo
     else:
         domain = discover_base_domain()
         sources["base_domain_name"] = CLUSTER
-    enabled, rbac, storage = discover_edp()
-    sources.update(edp_enabled=CLUSTER, edp_rbac_enabled=CLUSTER, edp_storage_type=CLUSTER)
-    if edp is not None:
-        enabled = edp
+    if edp is None:
+        edp = discover_edp_enabled()
+        sources["edp_enabled"] = CLUSTER
+    else:
         sources["edp_enabled"] = OVERRIDE
-    return DeploymentConfig(domain, enabled, rbac, storage, sources)
+    return DeploymentConfig(domain, edp, sources)
 
 
 _overrides: dict = {}
@@ -129,8 +117,6 @@ def deployment_config() -> DeploymentConfig:
         cfg.update(
             base_domain_name=_current.base_domain_name,
             edp_enabled=_current.edp_enabled,
-            edp_rbac_enabled=_current.edp_rbac_enabled,
-            edp_storage_type=_current.edp_storage_type,
         )
         logger.info(
             "Deployment: %s",

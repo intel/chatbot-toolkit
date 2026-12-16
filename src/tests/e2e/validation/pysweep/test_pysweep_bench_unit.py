@@ -64,8 +64,8 @@ METADATA = {"commit_info": COMMIT, "hardware": HARDWARE}
 
 
 DEPLOYMENT = DeploymentConfig(
-    "box.example", False, False, "seaweedfs",
-    {"base_domain_name": "cluster", "edp_enabled": "cluster", "edp_rbac_enabled": "cluster", "edp_storage_type": "cluster"},
+    "box.example", False,
+    {"base_domain_name": "cluster", "edp_enabled": "cluster"},
 )
 
 
@@ -571,7 +571,7 @@ def _fake_keycloak(monkeypatch, domain="box.example"):
             return f"token-{next(minted)}"
 
     monkeypatch.setattr(deployment, "deployment_config",
-                        lambda: DeploymentConfig(domain, False, False, "seaweedfs", {}))
+                        lambda: DeploymentConfig(domain, False, {}))
     monkeypatch.setattr(auth, "keycloak_helper", _Helper)
 
     # Record the lifespan override instead of calling the Keycloak admin API.
