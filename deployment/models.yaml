@@ -62,21 +62,21 @@ models:
     model_id: casperhansen/llama-3-8b-instruct-awq
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 32
     memory: 24Gi
     replicas: 1
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Meta Llama 3.1 8B Instruct
   - name: llama3-1-8b
     model_id: meta-llama/Llama-3.1-8B-Instruct
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 32
     memory: 32Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Llama 3 13B Instruct (AWQ, repackaged by solidrust)
   # Named with the solidrust- prefix because the AWQ variant is not Meta's;
@@ -85,10 +85,10 @@ models:
     model_id: solidrust/Llama-3-13B-Instruct-v0.1-AWQ
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Mistral 7B Instruct v0.3 (AWQ, repackaged by solidrust)
   # Named with the solidrust- prefix because the AWQ variant is not Mistral's;
@@ -97,41 +97,44 @@ models:
     model_id: solidrust/Mistral-7B-Instruct-v0.3-AWQ
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 32
     memory: 32Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
 
   # LLM — Qwen3 14B
   - name: qwen3-14b
     model_id: Qwen/Qwen3-14B
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    # Qwen3 thinks by default; ChatQnA sends no enable_thinking, so turn it off server-side.
+    # Dotted form: the KServe launcher strips the quotes from a JSON value.
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching, --default-chat-template-kwargs.enable_thinking, "false" ]
 
   # LLM — Qwen3 14B (AWQ)
   - name: qwen3-14b-awq
     model_id: Qwen/Qwen3-14B-AWQ
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 32
     memory: 64Gi
-    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --max-num-partial-prefills, "1", --long-prefill-token-threshold, "2048", --enable-prefix-caching ]
+    # Qwen3 thinks by default; ChatQnA sends no enable_thinking, so turn it off server-side.
+    # Dotted form: the KServe launcher strips the quotes from a JSON value.
+    args: [--max-num-seqs, "32", --max-num-batched-tokens, "1024", --enable-chunked-prefill, --long-prefill-token-threshold, "2048", --enable-prefix-caching, --default-chat-template-kwargs.enable_thinking, "false" ]
 
   # Embedding — BGE base English (768-dim)
   - name: bge-base-en
     model_id: BAAI/bge-base-en-v1.5
     category: embed
     runtime: vllm
-    server_version: "0.19.1"
+    server_version: "0.35.0"
     cpu: 4
-    memory: 3Gi
-    env:
-      VLLM_CPU_NUM_OF_RESERVED_CPU: 0
+    memory: 8Gi
+    args: [ --max-num-seqs, "256" ]   # the 0.19.1 version default
 
   # Embedding — Nomic Embed Text v1 (768-dim)
   # gpu-memory-utilization 0.7: CPU backend clamps to cgroup; 0.92 default OOMs after torch startup.
@@ -139,21 +142,22 @@ models:
     model_id: nomic-ai/nomic-embed-text-v1
     category: embed
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 4
     memory: 8Gi
     args: [ --gpu-memory-utilization, "0.7" ]
 
   # Reranker — BGE reranker for RAG pipelines
+  # 0.34 runs the scheduler in its own process: keep the runtime's 1 reserved CPU for it
+  # (with 0 it shares the compute cores). Needs ~5.7Gi on 0.34 (3.5Gi on 0.19.1).
   - name: bge-reranker-v2-m3
     model_id: BAAI/bge-reranker-v2-m3
     category: rerank
     runtime: vllm
-    server_version: "0.19.1"
+    server_version: "0.35.0"
     cpu: 4
-    memory: 6Gi
-    env:
-      VLLM_CPU_NUM_OF_RESERVED_CPU: 0
+    memory: 8Gi
+    args: [ --max-num-seqs, "256" ]   # the 0.19.1 version default
 
 
   # Embedding — multilingual E5 large instruct (1024-dim, 512-token window)
@@ -162,7 +166,7 @@ models:
     model_id: intfloat/multilingual-e5-large-instruct
     category: embed
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 4
     memory: 12Gi
     args: [ --gpu-memory-utilization, "0.7" ]
@@ -173,7 +177,7 @@ models:
     model_id: sdadas/stella-pl-retrieval-8k
     category: embed
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 8
     memory: 16Gi
     args: [ --runner, pooling, --max-model-len, "8192", --gpu-memory-utilization, "0.7" ]
@@ -183,18 +187,17 @@ models:
     model_id: BAAI/bge-reranker-base
     category: rerank
     runtime: vllm
-    server_version: "0.19.1"
+    server_version: "0.35.0"
     cpu: 4
-    memory: 6Gi
-    env:
-      VLLM_CPU_NUM_OF_RESERVED_CPU: 0
+    memory: 8Gi
+    args: [ --max-num-seqs, "256" ]   # the 0.19.1 version default
 
   # Reranker — Polish RoBERTa reranker v3 (8k window)
   - name: polish-reranker-v3
     model_id: sdadas/polish-reranker-roberta-v3
     category: rerank
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 4
     memory: 16Gi
     args: [ --gpu-memory-utilization, "0.7" ]
@@ -204,7 +207,7 @@ models:
     model_id: haoranxu/ALMA-7B-R
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 32Gi
     chat_template: |
@@ -221,7 +224,7 @@ models:
     model_id: CYFRAGOVPL/Llama-PLLuM-8B-instruct
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 32Gi
     env:
@@ -233,7 +236,7 @@ models:
     model_id: CYFRAGOVPL/PLLuM-12B-chat
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 64Gi
     env:
@@ -245,7 +248,7 @@ models:
     model_id: CYFRAGOVPL/PLLuM-12B-chat-2512
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 64Gi
     chat_template: |
@@ -276,7 +279,7 @@ models:
     model_id: speakleash/Bielik-1.5B-v3.0-Instruct
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 32Gi
     env:
@@ -288,7 +291,7 @@ models:
     model_id: speakleash/Bielik-4.5B-v3.0-Instruct
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 32Gi
     env:
@@ -300,7 +303,7 @@ models:
     model_id: speakleash/Bielik-11B-v3.0-Instruct
     category: llm
     runtime: vllm
-    server_version: "0.24.0"
+    server_version: "0.35.0"
     cpu: 16
     memory: 64Gi
     env:
@@ -336,6 +339,10 @@ runtimes:
       KMP_BLOCKTIME: "1"
 
     versions:
+      "0.35.0":
+        image: "docker.io/vllm/vllm-openai-cpu:v0.35.0"
+      "0.34.0":
+        image: "docker.io/vllm/vllm-openai-cpu:v0.34.0"
       "0.24.0":
         image: "docker.io/vllm/vllm-openai-cpu:v0.24.0"
       "0.21.0":
