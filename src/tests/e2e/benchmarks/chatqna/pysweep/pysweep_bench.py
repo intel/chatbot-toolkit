@@ -75,6 +75,9 @@ class SweepError(Exception):
     """Raised when a combination cannot be applied or fails verification."""
 
 
+PREFLIGHT_FAILED = 2
+
+
 class PreflightError(SweepError):
     """Raised before anything is applied when a sweep precondition is not met."""
 
@@ -289,6 +292,33 @@ def deployment_verify() -> None:
         raise PreflightError(f"deployment: {exc}") from exc
 
 
+@contextmanager
+def helper_logs_silenced():
+    """Hide KeycloakHelper's own error log, whose DNS hints mislead for an auth failure."""
+    helper_logger = logging.getLogger("tests.e2e.helpers.keycloak_helper")
+    previous = helper_logger.disabled
+    helper_logger.disabled = True
+    try:
+        yield
+    finally:
+        helper_logger.disabled = previous
+
+
+def keycloak_reason(exc: Exception) -> str:
+    """Keycloak's own ``error_description`` (else ``error``) for a failed token request, else the exception."""
+    response = getattr(exc, "response", None)
+    if response is not None:
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        reason = body.get("error_description") or body.get("error") if isinstance(body, dict) else None
+        if reason:
+            return f"HTTP {response.status_code}, {reason!r}"
+        return f"HTTP {response.status_code}"
+    return f"{type(exc).__name__}: {exc}"
+
+
 def credentials_verify(benchmark_args: list[str]) -> None:
     """Raise PreflightError unless pysweep can mint a Keycloak user token (skipped when -b is given)."""
     if "-b" in benchmark_args:
@@ -301,11 +331,17 @@ def credentials_verify(benchmark_args: list[str]) -> None:
     except Exception as exc:  # noqa: BLE001
         raise PreflightError(f"Keycloak: cannot set up token minting ({type(exc).__name__}: {exc}).") from exc
     try:
-        helper.access_token
+        with helper_logs_silenced():
+            helper.access_token
+    except requests.exceptions.ConnectionError as exc:
+        raise PreflightError(
+            f"Keycloak: cannot reach {helper.erag_auth_domain} ({exc}). Check that the domain resolves from this "
+            "host (DNS, /etc/hosts, no_proxy), or pass --domain."
+        ) from exc
     except Exception as exc:  # noqa: BLE001
         raise PreflightError(
             f"Keycloak: cannot get a user token for {helper.chattool_admin_username!r} in realm "
-            f"{VITE_KEYCLOAK_REALM} ({type(exc).__name__}: {exc}). Check that the account exists, that its password "
+            f"{VITE_KEYCLOAK_REALM}: {keycloak_reason(exc)}. Check that the account exists, that its password "
             "matches the Secret keycloak/chattool-credentials, and that it has no pending required action such as "
             "UPDATE_PASSWORD ('Account is not fully set up'); or pass a bearer file with -b after '--'."
         ) from exc
@@ -600,7 +636,11 @@ def main(argv=None):
     from tests.e2e.benchmarks.chatqna.pysweep.cluster import deployment
 
     deployment.configure(domain=args.domain, edp=args.edp)
-    metadata = preflight_check(config, run_config.metadata, args.benchmark_args)
+    try:
+        metadata = preflight_check(config, run_config.metadata, args.benchmark_args)
+    except PreflightError as exc:
+        logger.error("Preflight failed, nothing was changed: %s", exc)
+        return PREFLIGHT_FAILED
 
     deployment_combinations = config.deployment_combinations()
     client_combinations = config.client_combinations()

@@ -792,10 +792,22 @@ def test_preflight_runs_before_anything_is_applied(monkeypatch, tmp_path):
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: applied.append(c) or {})
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
 
-    with pytest.raises(psb.PreflightError):
-        psb.main(["--sweep", "ignored.yaml"])
-
+    assert psb.main(["--sweep", "ignored.yaml"]) == psb.PREFLIGHT_FAILED
     assert applied == []
+
+
+@allure.feature("pysweep")
+def test_a_failed_preflight_logs_only_its_message(monkeypatch, caplog):
+    def failing(*args):
+        raise psb.PreflightError("Keycloak: cannot get a user token") from RuntimeError("deep cause")
+
+    monkeypatch.setattr(psb, "load_config", lambda _: load_config(_client()))
+    monkeypatch.setattr(psb, "preflight_check", failing)
+    with caplog.at_level("ERROR"):
+        assert psb.main(["--sweep", "ignored.yaml"]) == psb.PREFLIGHT_FAILED
+    [record] = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert record.getMessage() == "Preflight failed, nothing was changed: Keycloak: cannot get a user token"
+    assert record.exc_info is None
 
 
 @allure.feature("pysweep")

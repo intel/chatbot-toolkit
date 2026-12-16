@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import allure
 import kr8s
 import pytest
+import requests
 
 from tests.e2e.benchmarks.chatqna.pysweep import pysweep_bench as psb
 from tests.e2e.benchmarks.chatqna.pysweep.cluster import deployment as dep
@@ -102,6 +103,7 @@ def test_the_main_flags_reach_discovery():
 
 class _Helper:
     chattool_admin_username = "chattool-admin"
+    erag_auth_domain = "https://keycloak.box.example"
 
     def __init__(self, error=None):
         self.error = error
@@ -132,6 +134,54 @@ def test_a_pending_required_action_is_named(helper):
     helper.helper = _Helper(RuntimeError("Account is not fully set up"))
     with pytest.raises(psb.PreflightError, match="'chattool-admin'.*Account is not fully set up.*UPDATE_PASSWORD"):
         psb.credentials_verify([])
+
+
+def _http_error(status, body):
+    response = requests.Response()
+    response.status_code = status
+    response._content = body.encode()
+    return requests.exceptions.HTTPError(f"{status} Client Error", response=response)
+
+
+@allure.feature("pysweep")
+def test_keycloaks_own_reason_is_in_the_error(helper):
+    helper.helper = _Helper(_http_error(400, '{"error": "invalid_grant", "error_description": "Account is not fully set up"}'))
+    with pytest.raises(psb.PreflightError, match="HTTP 400, 'Account is not fully set up'.*UPDATE_PASSWORD"):
+        psb.credentials_verify([])
+
+
+@allure.feature("pysweep")
+@pytest.mark.parametrize("body, reason", [
+    ('{"error": "invalid_grant"}', "HTTP 401, 'invalid_grant'"),
+    ("<html>bad gateway</html>", "HTTP 401"),
+])
+def test_the_reason_falls_back_to_the_error_code_and_status(body, reason):
+    assert psb.keycloak_reason(_http_error(401, body)) == reason
+
+
+@allure.feature("pysweep")
+def test_an_unreachable_keycloak_points_at_dns_not_the_password(helper):
+    helper.helper = _Helper(requests.exceptions.ConnectionError("Name or service not known"))
+    with pytest.raises(psb.PreflightError, match="cannot reach https://keycloak.box.example.*--domain") as raised:
+        psb.credentials_verify([])
+    assert "password" not in str(raised.value)
+
+
+@allure.feature("pysweep")
+def test_the_helpers_own_error_log_is_silenced_during_the_check(helper, caplog):
+    import logging
+
+    class LoggingHelper(_Helper):
+        @property
+        def access_token(self):
+            logging.getLogger("tests.e2e.helpers.keycloak_helper").error("Check /etc/hosts")
+            raise _http_error(401, '{"error_description": "Invalid user credentials"}')
+
+    helper.helper = LoggingHelper()
+    with caplog.at_level("ERROR"), pytest.raises(psb.PreflightError, match="Invalid user credentials"):
+        psb.credentials_verify([])
+    assert "/etc/hosts" not in caplog.text
+    assert not logging.getLogger("tests.e2e.helpers.keycloak_helper").disabled
 
 
 @allure.feature("pysweep")
