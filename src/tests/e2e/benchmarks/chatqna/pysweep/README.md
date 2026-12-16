@@ -29,9 +29,9 @@ environment gotchas.
 | `cluster/fingerprint.py` | `system_fingerprint` client. `HelperFingerprintClient` adapts the suite's `FingerprintApiHelper`; `PortForwardTransport` / `IngressTransport` cover deployments the helper can't reach. |
 | `cluster/served_model.py` | `ServedModel`: reads the model the pipeline is **observed** to generate with, out of the running `llm-usvc` pods. Not a knob — the runner uses it to pick the benchmark's tokenizer. |
 | `cluster/vector_db.py` | Reads the vector DB's state from EDP (ingested vectors, files in progress); every run records the observed count as `settings.observed.edp.vector_db.num_vectors`. |
-| `cluster/model_catalog.py` | Reader for the model-manager catalog (`models-rag.yaml` / `models.yaml`): maps a served model name to the HuggingFace repo id the benchmark's tokenizer needs. |
+| `cluster/served_tokenizer.py` | `fetch_tokenizer()`: copies the tokenizer files (`tokenizer.json`, `tokenizer_config.json`, …) out of a running model-server pod of the served model, from its KServe model mount, into a local directory the benchmark loads. |
 | `provenance/` | The results' `metadata`: `collect_metadata()` in `__init__.py`, `commit_info.py` (the checked-out commit) and `hardware.py` (the CPU, memory and OS of the node serving the model; SPR or GNR only). |
-| `provenance/paths.py` | Where the installed environment's files are looked for (deploy root derived from the checkout's location). |
+| `provenance/paths.py` | The checkout's repo root, for the commit info. |
 | `configs/sweep.yaml` | Sweep config (`--sweep`): what to vary. Keys are described in [`configs/README.md`](./configs/README.md). |
 | `configs/general.yaml` | Run config (`--config`): how to run. |
 
@@ -149,14 +149,15 @@ the only thing declaring it could express is a mismatch.
 
 pysweep fills it in instead: after each deployment combination converges,
 `resolve_tokenizer()` takes the **observed** model — `ServedModel.read()` against
-the running pipeline pods — and maps it to a HuggingFace repo id through the model catalog
-(`model_catalog.tokenizer_for()`), because the two names differ: the pipeline
-serves the catalog name `llama3-8b-awq`, while `AutoTokenizer.from_pretrained`
-needs `casperhansen/llama-3-8b-instruct-awq`. The result is appended as `-m` for
+the running pipeline pods — and copies that model's tokenizer files out of one of
+its running model-server pods (`fetch_tokenizer()`), from the volume the server
+loaded the model from. The cluster records only the served name
+(`llama3-8b-awq`), not the HuggingFace repo the model came from, and these are the
+exact files the server tokenizes with. The local copy is appended as `-m` for
 every load test in that combination's inner loop, resolved once per combination
 since the deployment is held still throughout it. Declaring `client.tokenizer` is
 an unknown-key error, and `-m` after `--` is refused. If the served model cannot be
-read, or cannot be mapped to a repo id, the sweep aborts rather than falling back
+read, or its tokenizer cannot be copied, the sweep aborts rather than falling back
 to `benchmark.py`'s default (an embedding model's tokenizer).
 
 ## Iteration order
@@ -345,7 +346,7 @@ settings:
             concurrency: 16
             duration: 15m
             ...
-            tokenizer: casperhansen/llama-3-8b-instruct-awq
+            tokenizer: llama3-8b-awq@sha256:f282f2ccbd63   # served model @ digest of its tokenizer files
 results:
     requests: {ok: 1893}
     ttft_s: {mean: 1.45, p50: 1.38, p90: 2.31, p99: 3.02}
@@ -397,17 +398,9 @@ These are environment facts, not steps to run:
   credentials) are read from the cluster it points at, not from `env/` files, so a
   copied, edited or stale `env/` directory cannot mislabel the results.
 - **`PYTHONPATH=src`** so the `tests.e2e...` absolute imports resolve.
-- **The served model's tokenizer** must be loadable, since pysweep counts tokens
-  with it (see above). Gated repos (e.g. `meta-llama/Llama-3.1-8B-Instruct`) need
-  `HF_TOKEN` or a warm HF cache — so a sweep over a gated model needs the token even
-  though pysweep itself never downloads weights.
-- **A model catalog**, to map the served model to its tokenizer. Found via
-  `PYSWEEP_MODEL_CATALOG`, else `MM_CONFIG` (which the deployment's
-  `model-manager` wrapper exports), else the installed environment's
-  `env/local/models-rag.yaml` (the RAG pipeline's catalog), then
-  `env/local/models.yaml`, then this repo's shipped `deployment/models.yaml`.
-  Prefer the deployment's own file: they drift, and only it lists the names the
-  cluster was built from.
+- **`transformers`**, to load the tokenizer pysweep copies from the model server
+  (see above). Nothing is downloaded from HuggingFace, so gated models need no
+  `HF_TOKEN`.
 - Running **off-cluster** additionally needs the `no_proxy` / kubeconfig
   `server:` handling described under "Environment gotchas".
 

@@ -29,6 +29,7 @@ from tests.e2e.benchmarks.chatqna.pysweep import results
 from tests.e2e.benchmarks.chatqna.pysweep.config import PropertySetting, load_config
 from tests.e2e.benchmarks.chatqna.pysweep.properties.max_tokens import MaxNewTokens
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_model import ServedModel
+from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_tokenizer import ServedTokenizer
 
 # question_file must exist (relative to pysweep_bench.py): main() runs preflight, which stats it.
 CLIENT = {
@@ -62,6 +63,8 @@ HARDWARE = {
 }
 METADATA = {"commit_info": COMMIT, "hardware": HARDWARE}
 
+
+SERVED_TOKENIZER = ServedTokenizer(Path("served/model"), "served", "0" * 64)
 
 DEPLOYMENT = DeploymentConfig(
     "box.example", False,
@@ -305,7 +308,7 @@ def test_client_knobs_vary_innermost(monkeypatch, tmp_path):
         return {s.path: s.value for s in combination}
 
     monkeypatch.setattr(psb, "apply_combination", record_apply)
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, fake)
 
@@ -334,7 +337,7 @@ def test_sweep_writes_one_summary_row_per_run(monkeypatch, tmp_path):
     monkeypatch.setattr(
         psb, "apply_combination", lambda combination, client: {s.path: s.value for s in combination}
     )
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, fake)
 
@@ -353,7 +356,7 @@ def test_sweep_writes_one_summary_row_per_run(monkeypatch, tmp_path):
     assert {r["results.requests.ok"] for r in rows} == {"2"}
     assert {r["results.ttft_s.mean"] for r in rows} == {"0.8"}
     assert {r["results.tpot_s.mean"] for r in rows} == {str(round((6.9 - 0.8) / 127, 6))}
-    assert {r["settings.observed.client.tokenizer"] for r in rows} == {"served/model"}
+    assert {r["settings.observed.client.tokenizer"] for r in rows} == {SERVED_TOKENIZER.label}
     assert {r["metadata.commit_info.sha"] for r in rows} == {COMMIT["sha"]}
     assert {r["metadata.hardware.cpu.family"] for r in rows} == {"SPR"}
     assert {r["metadata.hardware.nodes"] for r in rows} == {"node-1"}
@@ -387,7 +390,7 @@ def test_the_previous_sweeps_results_are_gone_before_this_one_starts(monkeypatch
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, FakeBenchmark())
 
@@ -481,40 +484,31 @@ def test_result_file_name_falls_back_when_nothing_varies():
 
 
 @allure.feature("pysweep")
-def test_tokenizer_is_the_catalog_model_id_not_the_served_name(monkeypatch, tmp_path):
-    """AutoTokenizer needs the catalog's HF repo id, not the served catalog name."""
-    catalog = tmp_path / "models.yaml"
-    catalog.write_text(
-        "models:\n"
-        "  - name: llama3-8b-awq\n"
-        "    model_id: casperhansen/llama-3-8b-instruct-awq\n"
-        "    category: llm\n"
-    )
-    monkeypatch.setenv("PYSWEEP_MODEL_CATALOG", str(catalog))
+def test_the_tokenizer_is_copied_from_the_observed_model_server(monkeypatch, tmp_path):
     monkeypatch.setattr(ServedModel, "read", lambda self: "llama3-8b-awq")
-
-    assert psb.resolve_tokenizer() == "casperhansen/llama-3-8b-instruct-awq"
+    monkeypatch.setattr(psb, "fetch_tokenizer", lambda model, workdir: (model, workdir))
+    assert psb.resolve_tokenizer(tmp_path) == ("llama3-8b-awq", tmp_path)
 
 
 @allure.feature("pysweep")
-def test_unreadable_model_aborts_rather_than_guessing_a_tokenizer(monkeypatch):
+def test_unreadable_model_aborts_rather_than_guessing_a_tokenizer(monkeypatch, tmp_path):
     def unreadable(self):
         raise PropertyReadError("no llm-usvc pods")
 
     monkeypatch.setattr(ServedModel, "read", unreadable)
     with pytest.raises(psb.SweepError, match="served model"):
-        psb.resolve_tokenizer()
+        psb.resolve_tokenizer(tmp_path)
 
 
 @allure.feature("pysweep")
-def test_a_served_model_missing_from_the_catalog_aborts(monkeypatch, tmp_path):
-    catalog = tmp_path / "models.yaml"
-    catalog.write_text("models:\n  - name: other-model\n    model_id: org/other\n")
-    monkeypatch.setenv("PYSWEEP_MODEL_CATALOG", str(catalog))
-    monkeypatch.setattr(ServedModel, "read", lambda self: "llama3-8b-awq")
+def test_a_tokenizer_that_cannot_be_copied_aborts(monkeypatch, tmp_path):
+    def uncopyable(model, workdir):
+        raise psb.TokenizerError("no tokenizer_config.json")
 
-    with pytest.raises(psb.SweepError, match="tokenizer"):
-        psb.resolve_tokenizer()
+    monkeypatch.setattr(ServedModel, "read", lambda self: "llama3-8b-awq")
+    monkeypatch.setattr(psb, "fetch_tokenizer", uncopyable)
+    with pytest.raises(psb.SweepError, match="'llama3-8b-awq'.*tokenizer_config.json"):
+        psb.resolve_tokenizer(tmp_path)
 
 
 @allure.feature("pysweep")
@@ -666,7 +660,7 @@ def test_main_refreshes_tokens_before_every_run(monkeypatch, tmp_path):
     monkeypatch.setattr(
         psb, "apply_combination", lambda combination, client: {s.path: s.value for s in combination}
     )
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _provision)
     _install_fake_benchmark(monkeypatch, _RecordingBenchmark(rows=1))
 
@@ -816,7 +810,7 @@ def test_benchmark_receives_the_resolved_absolute_question_file(monkeypatch, tmp
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, fake)
 
@@ -839,7 +833,7 @@ def test_summary_records_the_declared_path_not_the_resolved_one(monkeypatch, tmp
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, fake)
 
@@ -898,7 +892,7 @@ def test_pre_bench_runs_once_before_the_summaries_and_runs_record_the_observed_e
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, _RecordingBenchmark())
 
@@ -936,7 +930,7 @@ def test_runs_record_no_edp_settings_without_edp(monkeypatch, tmp_path):
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, FakeBenchmark())
 
@@ -956,7 +950,7 @@ def test_each_run_logs_its_record_as_yaml(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, FakeBenchmark())
 
@@ -991,7 +985,7 @@ def test_preflight_runs_once_for_the_whole_sweep(monkeypatch, tmp_path):
     monkeypatch.setattr(psb, "FingerprintClient", lambda transport: None)
     monkeypatch.setattr(psb, "default_transport", lambda: None)
     monkeypatch.setattr(psb, "apply_combination", lambda c, f: {})
-    monkeypatch.setattr(psb, "resolve_tokenizer", lambda: "served/model")
+    monkeypatch.setattr(psb, "resolve_tokenizer", lambda workdir: SERVED_TOKENIZER)
     monkeypatch.setattr(psb, "provision_benchmark_target", _passthrough_provision)
     _install_fake_benchmark(monkeypatch, fake)
 

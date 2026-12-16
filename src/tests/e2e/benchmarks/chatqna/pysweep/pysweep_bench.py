@@ -41,7 +41,6 @@ from tests.e2e.benchmarks.chatqna.pysweep.config import (
     load_config,
     load_run_config,
 )
-from tests.e2e.benchmarks.chatqna.pysweep.cluster import model_catalog
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.vector_db import edp_client, edp_enabled, observed_settings
 from tests.e2e.benchmarks.chatqna.pysweep.pre_bench import NUM_VECTORS, run_pre_bench, seed
 from tests.e2e.benchmarks.chatqna.pysweep.provenance import MetadataError, collect_metadata
@@ -58,6 +57,11 @@ from tests.e2e.benchmarks.chatqna.pysweep.cluster.fingerprint import (
     default_transport,
 )
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_model import ServedModel
+from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_tokenizer import (
+    ServedTokenizer,
+    TokenizerError,
+    fetch_tokenizer,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,8 +156,8 @@ def runtime_settings_restored(config: SweepConfig, fingerprint_client: Fingerpri
             logger.info("Restored %s.", ", ".join(f"{path}={value!r}" for path, _, value in originals))
 
 
-def resolve_tokenizer() -> str:
-    """Return the HF tokenizer of the observed served model."""
+def resolve_tokenizer(workdir: str | Path) -> ServedTokenizer:
+    """Copy the tokenizer of the observed served model from its model server into ``workdir``."""
     try:
         served = ServedModel().read()
     except PropertyReadError as exc:
@@ -163,11 +167,9 @@ def resolve_tokenizer() -> str:
             f"deployment serves."
         ) from exc
     try:
-        return model_catalog.tokenizer_for(served)
-    except model_catalog.CatalogError as exc:
-        raise SweepError(
-            f"Cannot map the served model '{served}' to a tokenizer: {exc}"
-        ) from exc
+        return fetch_tokenizer(served, workdir)
+    except TokenizerError as exc:
+        raise SweepError(f"Cannot load the tokenizer of the served model '{served}': {exc}") from exc
 
 
 def _slug(value) -> str:
@@ -619,7 +621,8 @@ def main(argv=None):
     )
     overall_error = 0
     with runtime_settings_restored(config, fingerprint_client) as runtime_restore, \
-            provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv:
+            provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv, \
+            tempfile.TemporaryDirectory(prefix="pysweep-tokenizers-") as tokenizer_dir:
         for index, combination in enumerate(deployment_combinations, start=1):
             desired = {s.path: s.value for s in combination}
             logger.info(
@@ -632,11 +635,11 @@ def main(argv=None):
                 "Observed configuration under test:\n%s", format_settings_yaml(snapshot)
             )
 
-            tokenizer = resolve_tokenizer()
+            tokenizer = resolve_tokenizer(tokenizer_dir)
             edp_settings = observed_settings(edp) if edp else {}
             if edp_settings:
                 logger.info("Observed EDP state:\n%s", format_settings_yaml(edp_settings))
-            logger.info("Counting tokens with the served model's tokenizer: %s", tokenizer)
+            logger.info("Counting tokens with the served model's tokenizer: %s", tokenizer.label)
 
             for client_index, client_combination in enumerate(client_combinations, start=1):
                 label = (
@@ -651,7 +654,7 @@ def main(argv=None):
                 error, output_file = run_client_combination(
                     benchmark, provisioned_argv, combination, client_combination, label,
                     results_dir=layout.per_case_dir,
-                    varying_paths=varying_paths, tokenizer=tokenizer,
+                    varying_paths=varying_paths, tokenizer=str(tokenizer.path),
                 )
                 finished_at = utc_now()
                 overall_error = overall_error or error
@@ -665,7 +668,7 @@ def main(argv=None):
                         exit_code=error,
                         result_file=sweep_results.pointer(output_file),
                         requested={**pre_bench, **desired, **client},
-                        observed={**edp_settings, **snapshot, **client, "client.tokenizer": tokenizer},
+                        observed={**edp_settings, **snapshot, **client, "client.tokenizer": tokenizer.label},
                         results=summarize_requests(
                             read_requests(output_file),
                             duration_to_seconds(str(client["client.duration"])),
