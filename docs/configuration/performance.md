@@ -230,51 +230,51 @@ Enable HPA to allow the system to dynamically scale required resources in the cl
 hpa_enabled: true
 ```
 
-The HPAs scale on Prometheus metrics, so telemetry must be installed. The `app_hpa` component adds this toolkit's custom-metric rules (`deployment/components/hpa/prometheus_adapter.yaml`) to the platform's `prometheus-adapter`, which serves them on the custom metrics API:
+The HPAs scale on Prometheus metrics, so telemetry must be installed. [KEDA](https://keda.sh) makes them: `app_edp` and `app_pipeline` render KEDA `ScaledObject`s, whose `prometheus` triggers query Prometheus directly, and KEDA creates an HPA named `keda-hpa-<name>` for each. Toolkit Manager installs KEDA with the platform (`keda_enabled`, on by default); on OpenShift it is the Custom Metrics Autoscaler. The `app_hpa` component fails the install when KEDA is missing.
 
 ```bash
-kubectl get --raw /apis/custom.metrics.k8s.io/v1beta1 | jq
+kubectl get scaledobjects -A
 ```
 
-| HPA | Scales | Metric |
+| ScaledObject | Scales | Trigger (Prometheus query) |
 |-----|--------|--------|
-| `in-guard` | `input-scan-svc-deployment` | `http_request_duration_seconds_avg_input_scan` |
-| `out-guard` | `output-scan-svc-deployment` | `http_request_duration_seconds_avg_output_scan` |
-| EDP text extractor | text extractor deployment | `edp_backend_files_to_upload`, `edp_backend_files_active` |
-| Pipeline router (off by default, `router.hpa.enabled` in the GMC chart) | router deployment | CPU utilization, target 80% |
+| `in-guard` | `input-scan-svc-deployment` | mean request latency of `input-scan-svc` over 1m, target `averageValue` (default 1 s) per replica |
+| `out-guard` | `output-scan-svc-deployment` | the same for `output-scan-svc` |
+| `edp-text-extractor` | text extractor deployment | files and links waiting for upload, and waiting or being extracted |
+| Pipeline router (off by default, `router.hpa.enabled` in the GMC chart; a plain HPA) | router deployment | CPU utilization, target 80% |
 
-Each HPA has a `metrics` section (the metric and the target above which it scales up) and a `behavior` section (how fast it scales up and down). For example, the text extractor:
+On OpenShift the text extractor's triggers read the Thanos Querier with a service account token. The guards have no such token, so they keep their replicas there.
+
+Each ScaledObject has `triggers` (the query and the threshold above which it scales up) and the HPA `behavior` (how fast it scales up and down) under `advanced.horizontalPodAutoscalerConfig`. For example, the text extractor:
 
 ```yaml
-metrics:
-- type: Object
-  object:
-    metric:
-      name: edp_backend_files_to_upload
-    describedObject:
-      apiVersion: v1
-      kind: Service
-      name: edp-backend
-    target:
-      type: Value
-      value: 2      # scale up when the measured value is above this
-behavior:
-  scaleDown:
-    stabilizationWindowSeconds: 60
-    policies:
-    - type: Percent
-      value: 25
-      periodSeconds: 15
-    - type: Pods
-      value: 1
-      periodSeconds: 15
-  scaleUp:
-    selectPolicy: Max
-    stabilizationWindowSeconds: 0
-    policies:
-    - type: Pods
-      value: 1
-      periodSeconds: 15
+triggers:
+- type: prometheus
+  name: files-to-upload
+  metricType: Value
+  metadata:
+    serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+    query: sum(edp_files_uploaded_total{service="edp-backend",namespace="edp"}) + sum(edp_links_uploaded_total{service="edp-backend",namespace="edp"})
+    threshold: "2"      # scale up when the query result is above this
+advanced:
+  horizontalPodAutoscalerConfig:
+    behavior:
+      scaleDown:
+        stabilizationWindowSeconds: 60
+        policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 15
+        - type: Pods
+          value: 1
+          periodSeconds: 15
+      scaleUp:
+        selectPolicy: Max
+        stabilizationWindowSeconds: 60
+        policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
 ```
 
 Watch all HPAs: `kubectl get hpa -A -w`. The **HPA** dashboard shows replica counts and scaling metrics ([Telemetry](telemetry.md)). How HPA works: [Kubernetes autoscaling](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/).

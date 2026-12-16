@@ -35,7 +35,12 @@ Expand the name of the chart.
 {{- end }}
 
 {{- define "helm-edp.textExtractor.keda" -}}
-{{- if and .Values.hpa_enabled (eq .Values.hpaProvider "keda") }}true{{ end }}
+{{- if .Values.hpa_enabled }}true{{ end }}
+{{- end }}
+
+{{- /* OpenShift's Thanos Querier wants a service account token and the service CA. */}}
+{{- define "helm-edp.textExtractor.kedaBearer" -}}
+{{- if and (include "helm-edp.textExtractor.keda" .) .Values.keda.prometheus.bearerAuth }}true{{ end }}
 {{- end }}
 
 {{- define "helm-edp.textExtractor.hpaBehavior" -}}
