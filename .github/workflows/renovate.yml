@@ -1,5 +1,5 @@
 ---
-name: "Sec :: Renovate"
+name: "Renovate"
 
 # Self-hosted Renovate (no Mend app). Config: renovate.json in the repo root.
 # All updates wait for approval on the Dependency Dashboard issue; ticking a
