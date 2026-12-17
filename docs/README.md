@@ -1,5 +1,9 @@
 # Intel® Chatbot Toolkit Documentation
 
+<p align="center">
+  <img src="assets/banner.png" alt="Intel® Chatbot Toolkit">
+</p>
+
 The technical documentation for Intel® Chatbot Toolkit. Start with **Meet** for the
 what and why, **Get started** to stand it up, **Deploy** to choose a pipeline and go
 further, then customize, operate, and look things up as needed.
