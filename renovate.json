@@ -1,0 +1,120 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Container images (Dockerfile bases, deployment and Helm values images) and external Helm charts only. Application dependencies (Python, npm, Go) are left to Dependabot.",
+  "extends": ["config:recommended"],
+  "dependencyDashboard": { "enabled": true, "title": "Renovate Dependency Dashboard" },
+  "dependencyDashboardApproval": true,
+  "minimumReleaseAge": "8 days",
+  "internalChecksFilter": "strict",
+  "commitBody": "Signed-off-by: {{{gitAuthor}}}",
+  "forkProcessing": "enabled",
+  "labels": ["dependencies", "renovate"],
+  "enabledManagers": ["dockerfile", "docker-compose", "helm-values", "helmv3", "custom.regex"],
+  "ignorePresets": ["mergeConfidence:age-confidence-badges"],
+  "vulnerabilityAlerts": { "enabled": false },
+  "docker-compose": {
+    "managerFilePatterns": ["/^deployment/.+/docker-compose\\.ya?ml$/"]
+  },
+  "helm-values": {
+    "managerFilePatterns": ["/^deployment/components/.+/values[^/]*\\.ya?ml$/"]
+  },
+  "packageRules": [
+    {
+      "matchManagers": ["dockerfile", "custom.regex"],
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["**/Dockerfile*"],
+      "addLabels": ["docker"],
+      "dependencyDashboardCategory": "Dockerfile base images"
+    },
+    {
+      "matchManagers": ["helm-values", "docker-compose", "custom.regex"],
+      "matchDatasources": ["docker"],
+      "matchFileNames": ["deployment/**"],
+      "addLabels": ["docker"],
+      "dependencyDashboardCategory": "Deployment images"
+    },
+    {
+      "matchDatasources": ["helm"],
+      "addLabels": ["helm"],
+      "dependencyDashboardCategory": "Helm charts"
+    },
+    {
+      "description": "Images built in this repo (Dockerfile.release bases, docker.io/intel in Helm values) are not in any registry Renovate can look up.",
+      "matchDepNames": ["/-base$/", "docker.io/intel", "/^docker\\.io/intel//"],
+      "enabled": false
+    },
+    {
+      "description": "These FROM lines use ARGs; the custom managers below update the ARGs instead.",
+      "matchManagers": ["dockerfile"],
+      "matchDepNames": ["python", "vllm/vllm-openai-cpu"],
+      "enabled": false
+    },
+    {
+      "description": "The Python minor is fixed by requires-python in pyproject.toml; only the digest of python:3.11-slim-trixie is updated.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["python"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "enabled": false
+    },
+    {
+      "description": "Major versions of data stores need a data migration.",
+      "matchPackageNames": ["postgres", "redis", "milvusdb/milvus", "mcr.microsoft.com/mssql/server", "pgvector/pgvector", "ghcr.io/ferretdb/postgres-documentdb", "quay.io/coreos/etcd"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "matchPackageNames": ["redhat/ubi9"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)-(?<patch>\\d+)$"
+    },
+    {
+      "matchPackageNames": ["mcr.microsoft.com/mssql/server"],
+      "versioning": "regex:^(?<major>\\d{4})-(?:(?<prerelease>RC\\d+)|RTM|CU(?<minor>\\d+))-(?<compatibility>ubuntu-\\d+\\.\\d+)$"
+    },
+    {
+      "matchPackageNames": ["ghcr.io/ferretdb/postgres-documentdb"],
+      "versioning": "regex:^(?<compatibility>\\d+)-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-ferretdb-(?<build>\\d+\\.\\d+\\.\\d+)$"
+    },
+    {
+      "description": "The DocumentDB image is built for one FerretDB release.",
+      "matchPackageNames": ["ghcr.io/ferretdb/ferretdb", "ghcr.io/ferretdb/postgres-documentdb"],
+      "groupName": "FerretDB"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "python:3.11-slim-trixie digest, set through ARGs in the microservice Dockerfiles.",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)Dockerfile[^/]*$/"],
+      "matchStrings": ["ARG python_image_digest=(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "depNameTemplate": "python",
+      "currentValueTemplate": "3.11-slim-trixie",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "vLLM CPU base image of the ASR model server; the same ARG pins the vllm[audio] pip install.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^src/comps/asr/impl/model_server/vllm/docker/Dockerfile$/"],
+      "matchStrings": ["ARG vllm_version=(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "vllm/vllm-openai-cpu",
+      "datasourceTemplate": "docker",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "description": "Images written directly in Helm templates instead of values.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^deployment/components/.+/templates/.+\\.(ya?ml|tpl)$/"],
+      "matchStrings": ["image:\\s*\"?(?<depName>[a-z0-9.-]+(?:/[a-z0-9._-]+)+):(?<currentValue>[A-Za-z0-9._-]+)\"?\\s*\\n"],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "SeaweedFS Helm chart, installed by Ansible with the version pinned in the EDP values file.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^deployment/components/edp/values\\.yaml$/"],
+      "matchStrings": [
+        "seaweedfs:\\n(?:[ \\t]+.*\\n)*?[ \\t]+version:[ \\t]*\"(?<currentValue>[^\"]+)\"\\n[ \\t]+repo:[ \\t]*\"(?<registryUrl>[^\"]+)\""
+      ],
+      "depNameTemplate": "seaweedfs",
+      "datasourceTemplate": "helm"
+    }
+  ]
+}
