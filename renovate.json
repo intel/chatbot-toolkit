@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Renovate handles all dependency updates: one update per package, each behind a checkbox on the Dependency Dashboard, so a broken release blocks only its own item (see intel/enterprise-rag#191).",
+  "description": "Renovate handles all dependency updates: one update per package, each behind a checkbox on the Dependency Dashboard, so a broken release blocks only its own item.",
   "extends": ["config:recommended"],
   "dependencyDashboard": { "enabled": true, "title": "Renovate: out-of-range dependency updates" },
   "dependencyDashboardApproval": true,
