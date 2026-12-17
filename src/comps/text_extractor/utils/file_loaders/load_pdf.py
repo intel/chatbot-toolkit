@@ -7,10 +7,12 @@ import multiprocessing
 import os
 import re
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from concurrent.futures import as_completed
+from functools import lru_cache
 
 # ONNXRuntime 1.28 pins each intra-op thread to a host CPU by default; under the
 # pod's cpuset those pins fail (EINVAL), flooding logs at startup and spawning ~one
@@ -176,6 +178,66 @@ def _extract_xmp_metadata(doc):
     return result
 
 
+_MAX_REPEATED_LINE_LENGTH = 200
+
+
+def _normalize_line(line):
+    """
+    Lower-case, drop whitespace and mask digits, so "Page 3" and "Page 4" compare equal. Whitespace is
+    dropped, not collapsed, because the layout model splits a line into spans at different places than
+    page.get_text() does (for example "Intel", "®", " Chatbot").
+    """
+    return re.sub(r"\d+", "#", "".join(line.split()).lower())
+
+
+def _collect_repeated_lines(doc):
+    pages_with_line = Counter()
+    for page in doc:
+        lines = {_normalize_line(line) for line in page.get_text().splitlines()}
+        pages_with_line.update(line for line in lines if line and len(line) <= _MAX_REPEATED_LINE_LENGTH)
+    return frozenset(line for line, pages in pages_with_line.items() if pages > 1)
+
+
+@lru_cache(maxsize=64)
+def _repeated_lines_cached(file_path, mtime_ns, size):
+    with pymupdf.open(file_path) as doc:
+        return _collect_repeated_lines(doc)
+
+
+def _repeated_lines(doc, log_identifier=""):
+    """
+    Computed once per file and worker process: the microservice sends every page of a file to the same pool.
+    None if that fails, so that the page is still extracted, with all headers and footers dropped.
+    """
+    try:
+        st = os.stat(doc.name)
+        return _repeated_lines_cached(doc.name, st.st_mtime_ns, st.st_size)
+    except Exception as e:
+        logger.warning(f"[{log_identifier}] Could not find repeated lines, dropping all headers and footers: {e}")
+        return None
+
+
+def _is_repeated(line, repeated_lines):
+    """
+    True if the line is a repeated line or a run of them: page.get_text() can put the left and right parts
+    of a header ("Guide", "Page 3") on separate lines, while the layout model keeps them on one.
+    """
+    covered = [True] + [False] * len(line)  # covered[i]: line[:i] is a run of repeated lines
+    for end in range(1, len(line) + 1):
+        covered[end] = any(covered[start] and line[start:end] in repeated_lines for start in range(max(0, end - _MAX_REPEATED_LINE_LENGTH), end))
+    return covered[-1]
+
+
+def _textline_text(textline):
+    return " ".join(str(span.get("text", "")) for span in textline.get("spans", []))
+
+
+def _box_repeats(box, repeated_lines):
+    lines = [_normalize_line(_textline_text(tl)) for tl in box.textlines or []]
+    lines = [line for line in lines if line]
+    return bool(lines) and all(_is_repeated(line, repeated_lines) for line in lines)
+
+
 def _remove_pymupdf4llm_markers(text):
     """Remove markers added by pymupdf4llm during OCR text extraction."""
     text = text.replace(PICTURE_TEXT_START_MARKER, "")
@@ -319,10 +381,15 @@ def _parse_to_text(
     force_ocr: bool = False,
     ocr_language: str = "eng",
     ocr_function=None,
+    repeated_lines=None,
 ) -> str:
     """
     Extract text from a single page. First, obtain full layout information.
     Then iterate over the document blocks and apply the appropriate text extraction method for each block type.
+
+    With header or footer False, page-header and page-footer blocks are skipped. If repeated_lines is
+    given, only those whose every line repeats on another page, or that come from OCR, are skipped; the
+    others are kept as text.
     """
 
     # Create a temporary single-page Document because pymupdf4llm expects a Document, not a Page.
@@ -346,10 +413,12 @@ def _parse_to_text(
         list_item_levels = pymupdf4llm_dl.create_list_item_levels(page.boxes)
         for i, box in enumerate(page.boxes):
             bclass = box.boxclass
-            if bclass == "page-header" and header is False:
-                continue
-            if bclass == "page-footer" and footer is False:
-                continue
+            if (bclass == "page-header" and header is False) or (bclass == "page-footer" and footer is False):
+                # The layout model also labels a page's first line or title as a page header.
+                # A scanned page's headers come from OCR, which repeated_lines can't see; drop them all.
+                if repeated_lines is None or page.full_ocred or _box_repeats(box, repeated_lines):
+                    continue
+                logger.debug(f"Page {page_num + 1}: {bclass} block does not repeat on other pages, keeping it")
             
             clip = pymupdf.IRect(box.x0, box.y0, box.x1, box.y1)
 
@@ -410,7 +479,7 @@ def _parse_to_text(
                                 logger.warning(f"fallback_text_to_text failed for table on page {page_num + 1}: {te}. Using plain text fallback.")
                                 text_parts = []
                                 for tl in box.textlines:
-                                    line_text = " ".join(str(span.get("text", "")) for span in tl.get("spans", []))
+                                    line_text = _textline_text(tl)
                                     if line_text.strip():
                                         text_parts.append(line_text.strip())
                                 table_text = "\n".join(text_parts) + "\n\n" if text_parts else ""
@@ -508,7 +577,8 @@ def _extract_page(doc, page_num, log_identifier=""):
         force_text=True,
         ocr_dpi=ocr_dpi,
         ocr_language="+".join(AVAILABLE_LANGUAGES),
-        ocr_function=_PYMUPDF_OCR_FUNCTION
+        ocr_function=_PYMUPDF_OCR_FUNCTION,
+        repeated_lines=_repeated_lines(doc, log_identifier),
     )
 
     # https://pymupdf.readthedocs.io/en/latest/page.html#description-of-get-links-entries
