@@ -9,6 +9,7 @@ from typing import Annotated, Any, Iterator
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     NonNegativeInt,
@@ -32,6 +33,7 @@ from .client_args import (
     WORKER_STARTUP_DELAY,
     ClientArg,
 )
+from .properties.llm_model import LlmModel
 from .properties.max_tokens import MaxNewTokens
 from .properties.reranker_top_n import RerankerTopN
 from .properties.retriever_k import RetrieverK
@@ -78,6 +80,23 @@ ClientCombination = tuple[ClientSetting, ...]
 MaxTokensValue = PositiveInt | list[PositiveInt]
 # k=0 retrieves nothing; PositiveInt is also the app's own type.
 RetrieverKValue = PositiveInt | list[PositiveInt]
+
+
+def _catalog_name(value: str) -> str:
+    if "/" in value:
+        raise ValueError(
+            f"{value!r} looks like a HuggingFace repo id; llms.model takes model-manager catalog "
+            "names (e.g. 'llama3-8b-awq')"
+        )
+    return value
+
+
+CatalogName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$|^.*/.*$"),
+    AfterValidator(_catalog_name),
+]
+LlmModelValue = CatalogName | list[CatalogName]
 # top_n=0 leaves the prompt without context; PositiveInt is also the app's own type.
 RerankerTopNValue = PositiveInt | list[PositiveInt]
 
@@ -112,6 +131,7 @@ class PreBenchConfig(_StrictModel):
 
 
 class LlmsConfig(_StrictModel):
+    model: Annotated[LlmModelValue | None, PropertyBinding(LlmModel)] = None
     max_new_tokens: Annotated[MaxTokensValue | None, PropertyBinding(MaxNewTokens)] = None
 
 

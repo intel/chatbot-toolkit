@@ -41,6 +41,13 @@ from tests.e2e.benchmarks.chatqna.pysweep.config import (
     load_config,
     load_run_config,
 )
+from tests.e2e.benchmarks.chatqna.pysweep.cluster import model_catalog
+from tests.e2e.benchmarks.chatqna.pysweep.cluster.model_manager import (
+    OWNER_LABEL,
+    ModelManager,
+    ModelManagerError,
+    Sizing,
+)
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.vector_db import edp_client, edp_enabled, observed_settings
 from tests.e2e.benchmarks.chatqna.pysweep.pre_bench import NUM_VECTORS, run_pre_bench, seed
 from tests.e2e.benchmarks.chatqna.pysweep.provenance import MetadataError, collect_metadata
@@ -62,6 +69,13 @@ from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_tokenizer import (
     TokenizerError,
     fetch_tokenizer,
 )
+from tests.e2e.benchmarks.chatqna.pysweep.properties.llm_model import LlmModel
+
+LLM_MODEL = "llms.model"
+# GMC appends this ConfigMap's model name after the step config, so it would win over llms.model.
+LEGACY_VLLM_CONFIGMAP = "vllm-config"
+# What the prompt-template microservice sends every request.
+PIPELINE_MESSAGES = [{"role": "system", "content": "context"}, {"role": "user", "content": "question"}]
 
 logger = logging.getLogger(__name__)
 
@@ -378,13 +392,163 @@ def pre_bench_verify(config: SweepConfig) -> None:
                 raise PreflightError(f"pre_bench.{NUM_VECTORS} needs {path}, which does not exist.")
 
 
+def declared_models(config: SweepConfig) -> list[str]:
+    return next((values for path, _, values in config.iter_settings() if path == LLM_MODEL), [])
+
+
+def load_tokenizer(model_id: str):
+    from transformers import AutoTokenizer
+
+    return AutoTokenizer.from_pretrained(model_id)
+
+
+def chat_template_problem(tokenizer, override: str | None) -> str | None:
+    """Why the template vLLM will use rejects the pipeline's system + user messages; None if it renders."""
+    if override and "{" not in override:
+        logger.debug("Chat template %s is a file; not rendered in preflight.", override)
+        return None
+    try:
+        tokenizer.apply_chat_template(PIPELINE_MESSAGES, chat_template=override or None, tokenize=False)
+    except Exception as exc:  # noqa: BLE001
+        return f"its chat template rejects the pipeline's system + user messages ({exc})"
+    return None
+
+
+def legacy_vllm_configmap_exists() -> bool:
+    import kr8s
+
+    from tests.e2e.validation.constants import CHATQNA_NAMESPACE
+
+    try:
+        kr8s.objects.ConfigMap.get(LEGACY_VLLM_CONFIGMAP, namespace=CHATQNA_NAMESPACE)
+    except kr8s.NotFoundError:
+        return False
+    return True
+
+
+def llm_model_verify(config: SweepConfig, tokenizer_loader=load_tokenizer, manager_cls=ModelManager,
+                     sizer=None) -> None:
+    """Raise PreflightError unless every declared llms.model is an LLM model-manager can deploy here."""
+    models = declared_models(config)
+    if not models:
+        return
+    from tests.e2e.benchmarks.chatqna.pysweep.cluster import inference
+
+    try:
+        catalog = model_catalog.deploy_catalog_path()
+    except model_catalog.CatalogError as exc:
+        raise PreflightError(f"{LLM_MODEL}: {exc}") from exc
+    problems = []
+    if inference.accelerator() != "cpu":
+        problems.append("the nodes offer GPUs; swapping models is supported on CPU only.")
+    cpu_policy = inference.cpu_policy()
+    if cpu_policy is None:
+        problems.append(
+            "no NRI balloons DaemonSet (kube-system/nri-resource-policy-balloons): pysweep sizes models for the "
+            "nri-balloons CPU policy; under best-effort app_inference_models also pins vLLM's OpenMP threads per "
+            "role, which pysweep does not reproduce."
+        )
+    if legacy_vllm_configmap_exists():
+        problems.append(f"ConfigMap {LEGACY_VLLM_CONFIGMAP} exists in the pipeline namespace and would override the model.")
+    manager = manager_cls(catalog, cpu_policy=cpu_policy)
+    sizer = LlmModel(manager=manager, catalog=catalog).sizing_for if sizer is None else sizer
+    sizings = {}
+    for name in models:
+        entry_problems = model_catalog.llm_problems(name, catalog)
+        problems += entry_problems
+        if entry_problems:
+            continue
+        try:
+            sizings[name] = sizer(name)
+        except PropertyApplyError as exc:
+            problems.append(f"{name!r}: {exc}")
+            continue
+        try:
+            manager.dry_run(name, sizings[name])
+        except ModelManagerError as exc:
+            problems.append(f"{name!r}: model-manager cannot render it: {exc}")
+        model_id = model_catalog.tokenizer_for(name, catalog)
+        try:
+            tokenizer = tokenizer_loader(model_id)
+        except Exception as exc:  # noqa: BLE001
+            problems.append(f"{name!r}: cannot load the tokenizer of {model_id} (gated, missing, or no HF_TOKEN?): {exc}")
+            continue
+        template = chat_template_problem(tokenizer, model_catalog.model_entry(name, catalog).get("chat_template"))
+        if template:
+            problems.append(f"{name!r}: {template}; add a chat_template to its catalog entry.")
+    if problems:
+        raise PreflightError(f"{LLM_MODEL}:\n  - " + "\n  - ".join(problems))
+    logger.info("Preflight: %s %s are LLMs model-manager can deploy from %s, sized by the installer's replica "
+                "calculator: %s.", LLM_MODEL, models, catalog,
+                "; ".join(f"{name} {' '.join(sizing.argv())}" for name, sizing in sizings.items()))
+
+
 def preflight_check(config: SweepConfig, metadata: bool = True, benchmark_args: list[str] = ()) -> dict | None:
     """Run every preflight check; return the results' metadata, if collected."""
     question_file_verify(config)
     deployment_verify()
     pre_bench_verify(config)
     credentials_verify(list(benchmark_args))
+    llm_model_verify(config)
     return metadata_verify(metadata)
+
+
+class LlmModelRestore:
+    """Remembers the pipeline's LLM before a sweep that swaps it, and puts it back afterwards."""
+
+    def __init__(self, prop: LlmModel):
+        self.prop = prop
+        self.model = prop.read()
+        serving = prop.served.serving(self.model)
+        self.sizing = Sizing(cpu=serving["cpu"], memory=serving["memory"], replicas=serving["replicas"])
+        self.declared = prop.declared()
+        logger.info(
+            "The sweep swaps the LLM; %s (%s) is restored afterwards.", self.model, " ".join(self.sizing.argv())
+        )
+
+    def restore(self) -> bool:
+        try:
+            self.prop.serve(self.model, self.sizing)
+            self.prop.declare(self.declared)
+            self.prop.wait_until_ready(self.model)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "Could not restore the pipeline's LLM: %s. To do it by hand: ./model-manager deploy %s %s --label %s "
+                "--wait, then %s LLM_MODEL_NAME in the GMConnector's Llm step.",
+                exc, self.model, " ".join(self.sizing.argv()), OWNER_LABEL,
+                f"set it to {self.declared!r}" if self.declared else "remove",
+            )
+            return False
+        logger.info("Restored the pipeline's LLM to %s.", self.model)
+        return True
+
+
+@contextmanager
+def llm_model_restored(config: SweepConfig, prop_factory=LlmModel):
+    """Yield a RestoreOutcome whose ``ok`` turns False if restoring the original LLM fails."""
+    holder = RestoreOutcome()
+    if not declared_models(config):
+        yield holder
+        return
+    try:
+        restore = LlmModelRestore(prop_factory())
+    except (PropertyReadError, PropertyApplyError) as exc:
+        raise SweepError(f"{LLM_MODEL}: cannot record the model to restore after the sweep: {exc}") from exc
+    try:
+        yield holder
+    finally:
+        holder.ok = restore.restore()
+
+
+def serving_snapshot(snapshot: dict) -> dict:
+    """The swept model's serving size and image, as observed llms.serving.* settings."""
+    if LLM_MODEL not in snapshot:
+        return {}
+    try:
+        serving = ServedModel().serving(snapshot[LLM_MODEL])
+    except PropertyReadError as exc:
+        raise SweepError(f"{LLM_MODEL}: {exc}") from exc
+    return {f"llms.serving.{key}": value for key, value in serving.items()}
 
 
 def chatqna_url() -> str:
@@ -661,6 +825,7 @@ def main(argv=None):
     )
     overall_error = 0
     with runtime_settings_restored(config, fingerprint_client) as runtime_restore, \
+            llm_model_restored(config) as restore, \
             provision_benchmark_target(bench_argv, config.max_concurrency()) as provisioned_argv, \
             tempfile.TemporaryDirectory(prefix="pysweep-tokenizers-") as tokenizer_dir:
         for index, combination in enumerate(deployment_combinations, start=1):
@@ -671,6 +836,7 @@ def main(argv=None):
             )
 
             snapshot = apply_combination(combination, fingerprint_client)
+            snapshot.update(serving_snapshot(snapshot))
             logger.info(
                 "Observed configuration under test:\n%s", format_settings_yaml(snapshot)
             )
@@ -720,7 +886,7 @@ def main(argv=None):
     logger.info(
         "Sweep results (%d run(s)) written to %s", len(sweep_results.runs), sweep_results.write()
     )
-    return overall_error or (0 if runtime_restore.ok else 1)
+    return overall_error or (0 if runtime_restore.ok and restore.ok else 1)
 
 
 if __name__ == "__main__":
