@@ -142,7 +142,7 @@ Removes components in reverse order; models undeployed automatically.
 
 ## Upgrade from a release before the Chatbot Toolkit rename
 
-Upgrades cover installs of 3.1.0 or later. An older install (target `erag`) needs a fresh reinstall; its data is not carried over. The install target was renamed from `erag` to `chatbot`, and the Keycloak realm, clients, roles, users and groups were renamed too (realm `EnterpriseRAG` → `ChatbotToolkit`, `erag-*` → `chattool-*`). Reinstall:
+Upgrades cover installs of 3.1.0 or later. An older install (target `erag`) needs a fresh reinstall; its data is not carried over. Its vector store was `redis-cluster`, the default then; installing over it without the teardown below stops with a message that the vector store would change. The install target was renamed from `erag` to `chatbot`, and the Keycloak realm, clients, roles, users and groups were renamed too (realm `EnterpriseRAG` → `ChatbotToolkit`, `erag-*` → `chattool-*`). Reinstall:
 
 1. Tear down with the **previous** release: `./es_auto_installer.sh teardown erag --env <name>`. The new release's teardown only removes the new realm and the `chattool-credentials` Secret. It would leave the old `EnterpriseRAG` realm, with its users, passwords and client secrets, and the `erag-credentials` Secret in the platform's Keycloak.
 2. With the new release, run `./toolkit_manager.sh init chatbot --env <name>`. Move your settings from `env/<name>/config.erag.yaml` into the `config.chatbot.yaml` it seeds, renaming every `erag_keycloak_*` key to `chattool_keycloak_*` (the installer stops if an old key is still set). Then delete `config.erag.yaml` and remove the `erag` entry under `layers:` in `env/<name>/.solutions.yaml`.

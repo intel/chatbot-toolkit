@@ -1,0 +1,34 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# The vector store is one Helm release whatever the store, so a configuration that
+# names another store than the one deployed would replace it: the documents stay
+# on volumes no workload reads and the new store starts empty. Stop before
+# anything changes, on every kind of run; --force does not bypass this.
+- name: "app_pre_install | Vector store guard: read the deployed release"
+  kubernetes.core.helm_info:
+    name: "{{ vector_databases_helm_release_name }}"
+    release_namespace: "{{ vector_databases_namespace }}"
+  register: _vdb_guard_release
+  when: vector_databases_enabled | bool
+
+- name: "app_pre_install | Vector store guard: compare deployed and configured store"
+  vars:
+    _deployed: "{{ (_vdb_guard_release.status | default({})).get('values') | deployed_vector_store }}"
+    _configured: "{{ vector_databases_vector_store | default('', true) | trim }}"
+    _env: "{{ env_dir | default('<name>', true) | basename }}"
+  ansible.builtin.fail:
+    msg: >-
+      The vector store would change from '{{ _deployed }}' to '{{ _configured }}'. The documents
+      are in '{{ _deployed }}'; '{{ _configured }}' would start empty. To keep them, set
+      vector_databases_vector_store: "{{ _deployed }}" in the configuration. To switch stores, which
+      starts the chatbot without its documents, conversations and accounts: back up with
+      ./run_backup.sh backup chatbot --env {{ _env }}, remove it with
+      ./toolkit_manager.sh teardown chatbot --env {{ _env }}, run
+      ./toolkit_manager.sh install chatbot --env {{ _env }}, then ingest the documents again from the
+      admin panel's data ingestion page.
+  when:
+    - vector_databases_enabled | bool
+    - _configured | length > 0
+    - _deployed | length > 0
+    - _deployed != _configured

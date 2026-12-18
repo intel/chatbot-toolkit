@@ -18,7 +18,7 @@
     _snapshot_timestamp: "{{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ') }}"
     _snapshot_file_timestamp: "{{ lookup('pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
 
-# --- Vector store (Redis) ---
+# --- Vector store (Redis or Milvus) ---
 - name: "app_data_consistency | Snapshot — vector store: check namespace"
   kubernetes.core.k8s_info:
     api_version: v1
@@ -26,6 +26,20 @@
     name: "{{ vector_databases_namespace }}"
   register: _dc_vdb_ns
   failed_when: false
+
+# The vdb namespace can outlive its release (app_vector_databases torn down on its
+# own): no vector store deployed is a skip, not a count that failed. A lookup that
+# fails leaves the decision to the count, which records its own failure.
+- name: "app_data_consistency | Snapshot — vector store: look up release"
+  kubernetes.core.helm_info:
+    name: "{{ vector_databases_helm_release_name }}"
+    release_namespace: "{{ vector_databases_namespace }}"
+  register: _dc_vdb_release
+  ignore_errors: true
+  when:
+    - _dc_vdb_ns.resources | length > 0
+    - vector_databases_enabled | bool
+    - data_consistency_check_vdb | bool
 
 # Normalized first so the guard reads one value in every case. An environment
 # that leaves vector_databases_vector_store out of its configuration gets this
@@ -38,8 +52,11 @@
 - name: "app_data_consistency | Snapshot — vector store: resolve guards"
   ansible.builtin.set_fact:
     _dc_vdb_skip_reason: >-
-      {{ ('namespace ' ~ vector_databases_namespace ~ ' is not present')
-           if (_dc_vdb_ns.resources | length == 0)
+      {{ ('no vector store deployed (release ' ~ vector_databases_helm_release_name
+            ~ ' in namespace ' ~ vector_databases_namespace ~ ')')
+           if (_dc_vdb_ns.resources | length == 0
+               or (_dc_vdb_release is not skipped and _dc_vdb_release is not failed
+                   and _dc_vdb_release.status is not defined))
          else ('vector_databases_enabled is false')
            if not (vector_databases_enabled | bool)
          else ('data_consistency_check_vdb is false')
@@ -47,11 +64,13 @@
          else ('vector_databases_vector_store is set to no value')
            if (_dc_vdb_store | length == 0)
          else ('no counter for vector store ' ~ _dc_vdb_store)
-           if (_dc_vdb_store not in data_consistency_redis_stores)
+           if (_dc_vdb_store not in data_consistency_redis_stores + data_consistency_milvus_stores)
          else '' }}
 
 - name: "app_data_consistency | Snapshot — vector store: count keys"
-  when: _dc_vdb_skip_reason | trim | length == 0
+  when:
+    - _dc_vdb_skip_reason | trim | length == 0
+    - _dc_vdb_store in data_consistency_redis_stores
   block:
     - name: "app_data_consistency | Snapshot — vector store: resolve workload"
       ansible.builtin.include_tasks: resolve_workload.yaml
@@ -92,6 +111,46 @@
                'method': 'redis DBSIZE summed over cluster masters'}}) }}
   rescue:
     - name: "app_data_consistency | Snapshot — vector store: record failure"
+      ansible.builtin.include_tasks: record_failure.yaml
+      vars:
+        dcr_store: vdb
+
+- name: "app_data_consistency | Snapshot — vector store: count entities"
+  when:
+    - _dc_vdb_skip_reason | trim | length == 0
+    - _dc_vdb_store in data_consistency_milvus_stores
+  block:
+    - name: "app_data_consistency | Snapshot — vector store: run Milvus query Job"
+      ansible.builtin.include_tasks: query_job.yaml
+      vars:
+        dcj_store: vdb
+        dcj_label: vector-store
+        dcj_namespace: "{{ vector_databases_namespace }}"
+        # The Milvus image has no HTTP client; the initialization image has one.
+        dcj_image: "{{ data_consistency_init_container_image }}"
+        dcj_script: query_milvus.sh
+        dcj_shell: /bin/bash
+        dcj_env:
+          - name: MILVUS_URL
+            value: "http://{{ data_consistency_milvus_service }}.{{ vector_databases_namespace }}.svc:{{ data_consistency_milvus_port }}"
+          - name: MILVUS_USERNAME
+            secret: "{{ data_consistency_milvus_secret_name }}"
+            key: MILVUS_USERNAME
+          - name: MILVUS_PASSWORD
+            secret: "{{ data_consistency_milvus_secret_name }}"
+            key: MILVUS_PASSWORD
+          - name: MILVUS_DB
+            secret: "{{ data_consistency_milvus_secret_name }}"
+            key: MILVUS_DB
+
+    - name: "app_data_consistency | Snapshot — vector store: record Milvus count"
+      ansible.builtin.set_fact:
+        _data_snapshot: >-
+          {{ _data_snapshot | combine({'vdb': {
+               'count': _dcj_count | int, 'status': 'ok',
+               'method': 'milvus count(*) summed over the collections of the database'}}) }}
+  rescue:
+    - name: "app_data_consistency | Snapshot — vector store: record Milvus failure"
       ansible.builtin.include_tasks: record_failure.yaml
       vars:
         dcr_store: vdb
