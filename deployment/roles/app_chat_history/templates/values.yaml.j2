@@ -10,10 +10,13 @@ image:
 {% endif %}
     repository: "{{ registry }}"
 
-ferretdb:
-  postgresql:
-    auth:
-      password: "{{ CHAT_HISTORY_POSTGRES_PASSWORD }}"
+postgresql:
+  fullnameOverride: "{{ chat_history_db_statefulset }}"
+  auth:
+    username: "{{ chat_history_db_user }}"
+    database: "{{ chat_history_db_name }}"
+    existingSecret: "{{ chat_history_db_password_secret_name }}"
+
 {% if chat_history_additional_values is defined and chat_history_additional_values %}
 {{ chat_history_additional_values | to_nice_yaml }}
 {% endif %}

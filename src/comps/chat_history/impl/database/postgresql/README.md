@@ -1,6 +1,6 @@
-# MongoDB database
+# PostgreSQL database
 
-This document focuses on using the [MongoDB](https://mongodb.com/) for Chat History Microservice.
+This document focuses on using [PostgreSQL](https://www.postgresql.org/) for the Chat History Microservice.
 
 Please note: component(s) depend on software subject to non-open source licenses. If you use or redistribute this software, it is your sole responsibility to ensure compliance with such licenses.
 
@@ -9,8 +9,9 @@ Please note: component(s) depend on software subject to non-open source licenses
 ### Prerequisites
 
 You can set all required environmental variables in the [.env](../../microservice/.env) file.
+`CHAT_HISTORY_POSTGRES_PASSWORD` has no default: set it there before starting the services.
 
-### Start the MongoDB Service
+### Start the PostgreSQL Service
 
 To build and start the services use the docker-compose.yaml file provided:
 

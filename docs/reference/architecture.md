@@ -13,7 +13,7 @@ Toolkit Manager clones this repo into its own `ext/chatbot-toolkit/` at runtime 
 | `deployment/components.yaml` | Registers 15 `app_*` components in the `chatbot` install target with dependency order |
 | `deployment/pipelines/<flavour>/config.yaml` | Per-flavour baseline config, seeded to `env/<name>/config.chatbot.yaml` by `init chatbot --flavour <flavour>` |
 | `deployment/roles/` | 21 Ansible roles (15 in the component registry + 6 helpers) |
-| `deployment/components/` | Helm charts per component (apisix, audio, chat_history, edp, ferretdb, fingerprint, gmc, hpa, mcp_gateway, nats, postgresql, ui, utils, vector_databases) |
+| `deployment/components/` | Helm charts per component (apisix, audio, chat_history, edp, fingerprint, gmc, hpa, mcp_gateway, nats, postgresql, ui, utils, vector_databases) |
 | `deployment/pipelines/` | 5 pipeline flavours: `chatqna`, `docsum`, `audioqna`, `translation`, `pl_chatqna` |
 
 The installer adds `deployment/roles/` to `ANSIBLE_ROLES_PATH`, merges `components.yaml` into the component registry, and loads `config.chatbot.yaml` via `-e @...`.

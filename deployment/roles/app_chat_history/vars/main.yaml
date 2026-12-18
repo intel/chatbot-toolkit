@@ -1,0 +1,9 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# Fixed names of the move from release 3.1; a later run relies on them, so they are not settings.
+chat_history_migration_job_name: "chat-history-migrate-documentdb"
+chat_history_migration_done_annotation: "chat-history/moved-to-postgresql"
+chat_history_legacy_statefulset: "chat-history-mongodb-postgresql"
+chat_history_legacy_secret_name: "mongo-database-secret"
+chat_history_service_deployment: "chat-history-svc"

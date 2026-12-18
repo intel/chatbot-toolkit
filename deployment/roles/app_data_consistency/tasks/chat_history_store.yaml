@@ -1,0 +1,38 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# The 3.1 store is counted while it holds the data: before the upgrade that moves it, and on a run
+# that stopped before the move finished.
+- name: "app_data_consistency | Snapshot — chat history: choose the store to count"
+  ansible.builtin.set_fact:
+    _dc_ch_store: "{{ _dc_ch_stores.legacy if (_dc_ch_legacy.resources | length > 0) else _dc_ch_stores.current }}"
+  vars:
+    _dc_ch_stores:
+      legacy:
+        workload: "{{ chat_history_legacy_statefulset }}"
+        method: documentdb collection count
+        env:
+          - name: PGUSER
+            secret: "{{ chat_history_legacy_secret_name }}"
+            key: POSTGRES_USER
+          - name: PGPASSWORD
+            secret: "{{ chat_history_legacy_secret_name }}"
+            key: POSTGRES_PASSWORD
+          - name: PGDATABASE
+            secret: "{{ chat_history_legacy_secret_name }}"
+            key: POSTGRES_DB
+          - name: COUNT_SQL
+            value: "{{ data_consistency_chat_history_legacy_count_sql }}"
+      current:
+        workload: "{{ chat_history_db_statefulset }}"
+        method: table row count
+        env:
+          - name: PGUSER
+            value: "{{ chat_history_db_user }}"
+          - name: PGPASSWORD
+            secret: "{{ chat_history_db_password_secret_name }}"
+            key: password
+          - name: PGDATABASE
+            value: "{{ chat_history_db_name }}"
+          - name: COUNT_SQL
+            value: "{{ data_consistency_chat_history_count_sql }}"

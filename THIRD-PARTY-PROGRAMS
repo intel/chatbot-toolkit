@@ -1411,10 +1411,6 @@
     * Origin: pypi
     * License: apache 2.0
 
-* Component: beanie
-    * Origin: pypi
-    * License: apache 2.0
-
 * Component: beautifulsoup4
     * Origin: pypi
     * License: mit
@@ -1902,10 +1898,6 @@
 * Component: dlv
     * Origin: npm
     * License: mit
-
-* Component: dnspython
-    * Origin: pypi
-    * License: isc
 
 * Component: docarray
     * Origin: pypi
@@ -3426,10 +3418,6 @@
 * Component: lazy-loader
     * Origin: pypi
     * License: bsd-3-clause
-
-* Component: lazy-model
-    * Origin: pypi
-    * License: apache 2.0
 
 * Component: levn
     * Origin: npm
@@ -5719,10 +5707,6 @@
     * Origin: pypi
     * License: lgpl-2.1-or-later
 
-* Component: motor
-    * Origin: pypi
-    * License: apache 2.0
-
 * Component: mount
     * Origin: apt
     * License: lgpl-2.1-or-later and bsd-4-clause and bsd-3-clause and public-domain and lgpl-3.0-only and gpl-2.0-or-later and gpl-2.0-only and lgpl-2.0-only and lgpl-2.0-or-later and gpl-3.0-or-later and mit and gpl-3.0-only and bsd-2-clause and lgpl-3.0-or-later and lgpl-2.1-only
@@ -6390,10 +6374,6 @@
 * Component: pylatexenc
     * Origin: pypi
     * License: mit
-
-* Component: pymongo
-    * Origin: pypi
-    * License: apache 2.0
 
 * Component: pymoo
     * Origin: pypi
@@ -7682,14 +7662,6 @@
     * License: collection of licenses
 
 * Component: api7/adc
-    * Origin: ghcr.io
-    * License: collection of licenses
-
-* Component: ferretdb/ferretdb
-    * Origin: ghcr.io
-    * License: collection of licenses
-
-* Component: ferretdb/postgres-documentdb
     * Origin: ghcr.io
     * License: collection of licenses
 
