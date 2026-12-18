@@ -1,6 +1,6 @@
 dependencies:
 - name: apisix
   repository: https://charts.apiseven.com
-  version: 2.19.0
-digest: sha256:ad62ed4334b5509f23ed07ff921b641dd7e0e7f944ad922559a0d3ec79677e52
-generated: "2026-12-01T16:30:58.734240357+01:00"
+  version: 3.1.0
+digest: sha256:3445ef5af709e167bb58a170db0ccd8280be1f510f4b853d0381ed68226aa6d0
+generated: "2026-12-17T16:01:52.204337217Z"
