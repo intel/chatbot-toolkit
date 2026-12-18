@@ -86,6 +86,9 @@ def _committed_checkout(monkeypatch):
     monkeypatch.setattr(deployment, "deployment_config", lambda: DEPLOYMENT)
     monkeypatch.setattr(psb, "credentials_verify", lambda benchmark_args: None)
     monkeypatch.setattr(psb, "runtime_settings_restored", _no_runtime_restore)
+    # The warm-up changes the call and token counts; test_warmup_unit.py covers it.
+    monkeypatch.setattr(psb, "warm_up", lambda *args, **kwargs: None)
+    monkeypatch.setattr(psb, "provisioned_workers", lambda config, run_config: config.max_concurrency())
 
 
 def _sweep(**sections):

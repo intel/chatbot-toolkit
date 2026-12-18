@@ -3,3 +3,5 @@
 
 display_kubernetes_client_logs: false
 metadata: true
+warmup_duration: 5m
+warmup_concurrency: 128

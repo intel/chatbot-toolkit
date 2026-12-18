@@ -224,6 +224,7 @@ pre_bench (once): seed the vector DB, …   # state every run shares
 for each deployment combination:      # outer — costs a rollout
     apply / wait / verify  (once)
     tokenizer = observed served model  # -m, derived once per combination
+    warm-up (first combination, and after every llms.model change; not recorded)
     for each client combination:      # inner — costs one more load test
         run benchmark.py
         log the run's record as YAML; add it to results.json and the summary CSV

@@ -72,3 +72,5 @@ previous sweep's results there are deleted first.
 |---|---|---|
 | `display_kubernetes_client_logs` | `false` | Show the Kubernetes client's per-request and port-forward teardown log noise; for debugging connectivity. |
 | `metadata` | `true` | Collect `metadata.commit_info` and `metadata.hardware` for `results.json` in the preflight; every part is then mandatory and a failure stops the sweep before anything runs. Needed for loading results into Elasticsearch. |
+| `warmup_duration` | `5m` | Before the first deployment combination and after every `llms.model` change, run one load of this length that is not recorded, so the llm-d router has seen traffic on every LLM replica (right after a deploy it keeps short-answer traffic on the one replica that cached the shared system prompt first). `0s` turns it off. |
+| `warmup_concurrency` | `128` | Users in that warm-up load. High on purpose: 64 users still left a cold replica idle in our measurements, 128 spread over all four. |
