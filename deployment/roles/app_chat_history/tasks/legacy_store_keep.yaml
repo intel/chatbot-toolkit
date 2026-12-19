@@ -1,0 +1,41 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# Without the keep annotation, Helm deletes the 3.1 StatefulSet on upgrade, before its
+# conversations are copied.
+- name: "app_chat_history | Legacy store — look for the FerretDB StatefulSet"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ chat_history_legacy_statefulset }}"
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_legacy_sts
+
+- name: "app_chat_history | Legacy store — look for its Secret"
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: "{{ chat_history_legacy_secret_name }}"
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_legacy_secret
+
+- name: "app_chat_history | Legacy store — decide what this run does with it"
+  ansible.builtin.include_tasks: legacy_store_state.yaml
+
+- name: "app_chat_history | Legacy store — keep its StatefulSet and Service through the Helm upgrade"
+  kubernetes.core.k8s:
+    state: patched
+    api_version: "{{ item.api_version }}"
+    kind: "{{ item.kind }}"
+    name: "{{ chat_history_legacy_statefulset }}"
+    namespace: "{{ chat_history_namespace }}"
+    definition:
+      metadata:
+        annotations:
+          helm.sh/resource-policy: keep
+  loop:
+    - {api_version: apps/v1, kind: StatefulSet}
+    - {api_version: v1, kind: Service}
+  loop_control:
+    label: "{{ item.kind }}"
+  when: _chat_history_legacy_store | bool

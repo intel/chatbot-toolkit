@@ -18,9 +18,6 @@ version.yaml. No cluster is used; the test is skipped when Ansible is not
 installed.
 """
 
-import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -42,7 +39,7 @@ _PLAY = """
         _layer_dirs: {chatbot: "{{ layer_dir }}"}
     - ansible.builtin.copy:
         content: "{{ _upgrade_verdicts | to_json }}"
-        dest: "{{ out }}"
+        dest: "{{ out_file }}"
         mode: "0644"
 """
 
@@ -50,48 +47,39 @@ _BETWEEN_RELEASES = {"solution_version": "3.1.0", "default_image_tag": "main", "
 _RELEASE = {"solution_version": "3.1.0", "default_image_tag": "3.1.0", "default_tag_override": False}
 
 
-def _check(tmp_path, version, **config):
+def _check(run_play, tmp_path, version, **config):
     layer = tmp_path / "layer"
     layer.mkdir(parents=True)
     for sub in ("roles", "upgrade_checks"):
         (layer / sub).symlink_to(_DEPLOYMENT / sub)
     (layer / "version.yaml").write_text(yaml.safe_dump(version))
-    (tmp_path / "play.yaml").write_text(_PLAY)
-    extra = {"layer_dir": str(layer), "out": str(tmp_path / "out.json"), "base_domain_name": "example.com"}
-    extra.update(config)
-    (tmp_path / "vars.json").write_text(json.dumps(extra))
-    proc = subprocess.run(
-        [sys.executable, "-m", "ansible", "playbook", "-i", "localhost,", "-c", "local",
-         "-e", f"@{tmp_path / 'vars.json'}", str(tmp_path / "play.yaml")],
-        env={"ANSIBLE_NOCOLOR": "1", "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
-        capture_output=True, text=True, check=False,
-    )
+    proc, verdicts = run_play(_PLAY, {"layer_dir": str(layer), "base_domain_name": "example.com", **config})
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    (verdict,) = json.loads((tmp_path / "out.json").read_text())
+    (verdict,) = verdicts
     assert (verdict["layer"], verdict["check"]) == ("chatbot", "configuration")
     return verdict
 
 
-def test_between_releases_any_tag_passes(tmp_path):
-    assert _check(tmp_path, _BETWEEN_RELEASES, tag="3.0.1")["verdict"] == "pass"
+def test_between_releases_any_tag_passes(run_play, tmp_path):
+    assert _check(run_play, tmp_path, _BETWEEN_RELEASES, tag="3.0.1")["verdict"] == "pass"
 
 
-def test_release_reports_a_tag_without_the_version(tmp_path):
-    verdict = _check(tmp_path, _RELEASE, tag="3.0.1")
+def test_release_reports_a_tag_without_the_version(run_play, tmp_path):
+    verdict = _check(run_play, tmp_path, _RELEASE, tag="3.0.1")
     assert verdict["verdict"] == "blocking"
     assert 'Image tag "3.0.1" does not contain the solution version "3.1.0"' in verdict["reason"]
 
 
-def test_release_default_tag_passes(tmp_path):
-    assert _check(tmp_path, _RELEASE)["verdict"] == "pass"
+def test_release_default_tag_passes(run_play, tmp_path):
+    assert _check(run_play, tmp_path, _RELEASE)["verdict"] == "pass"
 
 
-def test_configured_tag_override_wins_over_version_yaml(tmp_path):
-    assert _check(tmp_path, _BETWEEN_RELEASES, tag="3.0.1", tag_override=False)["verdict"] == "blocking"
-    assert _check(tmp_path / "b", _RELEASE, tag="3.0.1", tag_override=True)["verdict"] == "pass"
+def test_configured_tag_override_wins_over_version_yaml(run_play, tmp_path):
+    assert _check(run_play, tmp_path, _BETWEEN_RELEASES, tag="3.0.1", tag_override=False)["verdict"] == "blocking"
+    assert _check(run_play, tmp_path / "b", _RELEASE, tag="3.0.1", tag_override=True)["verdict"] == "pass"
 
 
-def test_missing_base_domain_name_blocks(tmp_path):
-    verdict = _check(tmp_path, _BETWEEN_RELEASES, base_domain_name="")
+def test_missing_base_domain_name_blocks(run_play, tmp_path):
+    verdict = _check(run_play, tmp_path, _BETWEEN_RELEASES, base_domain_name="")
     assert verdict["verdict"] == "blocking"
     assert "base_domain_name is required" in verdict["reason"]

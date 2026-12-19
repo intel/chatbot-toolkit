@@ -104,7 +104,7 @@
            'reason': _dc_vdb_skip_reason | trim}}) }}
   when: _dc_vdb_skip_reason | trim | length > 0
 
-# --- Chat history (FerretDB on PostgreSQL documentdb) ---
+# --- Chat history (PostgreSQL; FerretDB on PostgreSQL documentdb before the upgrade from 3.1) ---
 - name: "app_data_consistency | Snapshot — chat history: check namespace"
   kubernetes.core.k8s_info:
     api_version: v1
@@ -124,15 +124,26 @@
            if not (data_consistency_check_chat_history | bool)
          else '' }}
 
-- name: "app_data_consistency | Snapshot — chat history: count documents"
+- name: "app_data_consistency | Snapshot — chat history: count conversations"
   when: _dc_ch_skip_reason | trim | length == 0
   block:
+    - name: "app_data_consistency | Snapshot — chat history: look for the FerretDB store"
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: StatefulSet
+        name: "{{ chat_history_legacy_statefulset }}"
+        namespace: "{{ chat_history_namespace }}"
+      register: _dc_ch_legacy
+
+    - name: "app_data_consistency | Snapshot — chat history: pick the store"
+      ansible.builtin.include_tasks: chat_history_store.yaml
+
     - name: "app_data_consistency | Snapshot — chat history: resolve workload"
       ansible.builtin.include_tasks: resolve_workload.yaml
       vars:
         dcw_store: chat_history
         dcw_namespace: "{{ chat_history_namespace }}"
-        dcw_workload: "{{ data_consistency_chat_history_statefulset }}"
+        dcw_workload: "{{ _dc_ch_store.workload }}"
         dcw_container: "{{ data_consistency_postgresql_container }}"
 
     - name: "app_data_consistency | Snapshot — chat history: run query Job"
@@ -143,29 +154,17 @@
         dcj_namespace: "{{ chat_history_namespace }}"
         dcj_image: "{{ _dcw_image }}"
         dcj_script: query_postgresql.sh
-        dcj_env:
-          - name: PGHOST
-            value: "{{ _dcw_service }}"
-          - name: PGPORT
-            value: "{{ data_consistency_postgresql_port }}"
-          - name: PGUSER
-            secret: "{{ chat_history_db_password_secret_name }}"
-            key: POSTGRES_USER
-          - name: PGPASSWORD
-            secret: "{{ chat_history_db_password_secret_name }}"
-            key: POSTGRES_PASSWORD
-          - name: PGDATABASE
-            secret: "{{ chat_history_db_password_secret_name }}"
-            key: POSTGRES_DB
-          - name: COUNT_SQL
-            value: "{{ data_consistency_chat_history_count_sql }}"
+        dcj_env: >-
+          {{ [{'name': 'PGHOST', 'value': _dcw_service},
+              {'name': 'PGPORT', 'value': data_consistency_postgresql_port | string}]
+             + _dc_ch_store.env }}
 
     - name: "app_data_consistency | Snapshot — chat history: record"
       ansible.builtin.set_fact:
         _data_snapshot: >-
           {{ _data_snapshot | combine({'chat_history': {
                'count': _dcj_count | int, 'status': 'ok',
-               'method': 'documentdb collection count'}}) }}
+               'method': _dc_ch_store.method}}) }}
   rescue:
     - name: "app_data_consistency | Snapshot — chat history: record failure"
       ansible.builtin.include_tasks: record_failure.yaml

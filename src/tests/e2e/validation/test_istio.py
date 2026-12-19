@@ -154,14 +154,12 @@ postgres_endpoints = [
 if cfg.get("edp_enabled"):
     postgres_endpoints.append("edp-postgresql.edp.svc.cluster.local:5432")
 postgres_endpoints.append("fingerprint-postgresql.fingerprint.svc.cluster.local:5432")
-
-
-mongodb_endpoints = []
+if cfg.get("chat_history_enabled"):
+    postgres_endpoints.append("chat-history-postgresql.chat-history.svc.cluster.local:5432")
 
 istio_test_data = {
     ConnectionType.HTTP: http_endpoints,
     ConnectionType.REDIS: redis_endpoints,
-    ConnectionType.MONGODB: mongodb_endpoints,
     ConnectionType.POSTGRESQL: postgres_endpoints
 }
 

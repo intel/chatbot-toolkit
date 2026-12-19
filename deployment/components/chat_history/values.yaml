@@ -18,22 +18,14 @@ service:
   port: 6012
   name: http
 
-ferretdb:
-  nameOverride: "chat-history-mongodb"
-  fullnameOverride: "chat-history-mongodb"
-  service:
-    type: ClusterIP
-    port: 27017
-    targetPort: 27017
-  postgresql:
-    auth:
-      database: "postgres"
-      username: "chat_history"
-      password: "{{ CHAT_HISTORY_POSTGRES_PASSWORD }}"
-      secretName: "mongo-database-secret"
-    persistence:
-      enabled: true
-      size: 4Gi
+postgresql:
+  fullnameOverride: "chat-history-postgresql"
+  auth:
+    username: "chat_history"
+    database: "chat_history"
+    existingSecret: "chat-history-postgresql-secret"
+  persistence:
+    size: "4Gi"
 
 proxy:
   http_proxy: ""

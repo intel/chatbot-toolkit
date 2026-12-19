@@ -69,10 +69,7 @@
         name: "{{ chat_history_db_password_secret_name }}"
         namespace: "{{ item }}"
       data:
-        POSTGRES_PASSWORD: "{{ CHAT_HISTORY_POSTGRES_PASSWORD | b64encode }}"
-        POSTGRES_USER: >-
-          {{ chat_history_db_user | b64encode }}
-        POSTGRES_DB: "{{ 'postgres' | b64encode }}"
+        password: "{{ CHAT_HISTORY_POSTGRES_PASSWORD | b64encode }}"
   no_log: "{{ secure_logs }}"
   loop:
     - "{{ chat_history_namespace }}"
@@ -89,20 +86,21 @@
       - "{{ chat_history_helm_default_values_file }}"
       - "{{ chat_history_helm_override_values_path }}"
 
+- name: "app_chat_history | Keep the FerretDB store of an earlier release for the move"
+  ansible.builtin.include_tasks: legacy_store_keep.yaml
+
 - name: "app_chat_history | Install or Upgrade Helm chart"
-  kubernetes.core.helm:
-    name: "{{ chat_history_helm_release_name }}"
-    chart_ref: "{{ chat_history_helm_chart_directory }}"
-    post_renderer: "{{ _chat_history_post_renderer or omit }}"
-    namespace: "{{ chat_history_namespace }}"
-    values_files: "{{ values_files }}"
-    state: present
-    create_namespace: true
-    timeout: "{{ helm_timeout }}"
-  register: helm_repo_install_result
-  until: helm_repo_install_result is succeeded
-  retries: 5
-  delay: 15
+  ansible.builtin.include_tasks: helm_release.yaml
+  vars:
+    _chat_history_release_values: "{{ {'replicaCount': 0} if _chat_history_legacy_store | bool else {} }}"
+
+- name: "app_chat_history | Move the conversations of an earlier release"
+  ansible.builtin.include_tasks: legacy_store_move.yaml
+  when: _chat_history_legacy_store | bool
+
+- name: "app_chat_history | Finish removing the store of an earlier release"
+  ansible.builtin.include_tasks: legacy_store_cleanup.yaml
+  when: _chat_history_legacy_leftovers | bool
 
 - name: "app_chat_history | Mark secret for password management"
   ansible.builtin.include_role:
@@ -112,4 +110,4 @@
     namespace: "{{ chat_history_namespace }}"
     secret_name: "{{ chat_history_db_password_secret_name }}"
     password_mappings:
-        - {key: POSTGRES_PASSWORD, variable: CHAT_HISTORY_POSTGRES_PASSWORD, user: "{{ chat_history_db_user }}"}
+        - {key: password, variable: CHAT_HISTORY_POSTGRES_PASSWORD, user: "{{ chat_history_db_user }}"}

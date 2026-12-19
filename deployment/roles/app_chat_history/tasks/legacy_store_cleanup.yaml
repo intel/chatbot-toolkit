@@ -1,0 +1,48 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+# The Secret goes last: while it is there, a later run finishes an interrupted cleanup.
+- name: "app_chat_history | Legacy store — find its volume claims"
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: PersistentVolumeClaim
+    namespace: "{{ chat_history_namespace }}"
+  register: _chat_history_pvcs
+
+- name: "app_chat_history | Legacy store — pick its volume claims"
+  ansible.builtin.include_tasks: legacy_store_claims.yaml
+
+- name: "app_chat_history | Legacy store — delete StatefulSet, Service and Job"
+  kubernetes.core.k8s:
+    state: absent
+    api_version: "{{ item.api_version }}"
+    kind: "{{ item.kind }}"
+    name: "{{ item.name }}"
+    namespace: "{{ chat_history_namespace }}"
+    wait: true
+    delete_options:
+      propagationPolicy: Foreground
+  loop:
+    - {api_version: apps/v1, kind: StatefulSet, name: "{{ chat_history_legacy_statefulset }}"}
+    - {api_version: v1, kind: Service, name: "{{ chat_history_legacy_statefulset }}"}
+    - {api_version: batch/v1, kind: Job, name: "{{ chat_history_migration_job_name }}"}
+  loop_control:
+    label: "{{ item.kind }}/{{ item.name }}"
+
+- name: "app_chat_history | Legacy store — delete its volume claims"
+  kubernetes.core.k8s:
+    state: absent
+    api_version: v1
+    kind: PersistentVolumeClaim
+    name: "{{ item }}"
+    namespace: "{{ chat_history_namespace }}"
+    wait: true
+  loop: "{{ _chat_history_legacy_claims }}"
+
+- name: "app_chat_history | Legacy store — delete its Secret"
+  kubernetes.core.k8s:
+    state: absent
+    api_version: v1
+    kind: Secret
+    name: "{{ chat_history_legacy_secret_name }}"
+    namespace: "{{ chat_history_namespace }}"

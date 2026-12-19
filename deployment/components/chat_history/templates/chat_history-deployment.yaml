@@ -35,54 +35,20 @@ spec:
         - name: wait-for-postgresql
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          image: postgres:17-alpine
-          imagePullPolicy: {{ .Values.image.chat_history.pullPolicy }}
+          image: "{{ .Values.postgresql.image.repository }}:{{ .Values.postgresql.image.tag }}"
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
           env:
-            - name: PGHOST
-              value: "{{ .Values.ferretdb.nameOverride }}-postgresql"
-            - name: PGPORT
-              value: "5432"
-            - name: PGUSER
-              valueFrom:
-                secretKeyRef:
-                  name: "mongo-database-secret"
-                  key: POSTGRES_USER
-            - name: PGPASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: "mongo-database-secret"
-                  key: POSTGRES_PASSWORD
-            - name: PGDATABASE
-              value: "postgres"
+            {{- include "chat-history.postgresqlEnv" . | nindent 12 }}
           command:
             - sh
             - -c
             - |
-                echo "Waiting for PostgreSQL server $PGHOST:$PGPORT to be ready...";
-                until pg_isready -h $PGHOST -p $PGPORT -U $PGUSER -d $PGDATABASE -t 1; do
+                echo "Waiting for PostgreSQL server $CHAT_HISTORY_POSTGRES_HOST:$CHAT_HISTORY_POSTGRES_PORT to be ready...";
+                until pg_isready -h "$CHAT_HISTORY_POSTGRES_HOST" -p "$CHAT_HISTORY_POSTGRES_PORT" -U "$CHAT_HISTORY_POSTGRES_USER" -d "$CHAT_HISTORY_DATABASE_NAME" -t 1; do
                   echo "PostgreSQL is not ready yet, retrying in 2 seconds...";
                   sleep 2;
                 done;
                 echo "PostgreSQL server is ready and accepting connections!";
-        - name: wait-for-ferretdb
-          securityContext:
-            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          image: busybox:1.35
-          imagePullPolicy: {{ .Values.image.chat_history.pullPolicy }}
-          env:
-            - name: FERRETDB_HOST
-              value: "{{ .Values.ferretdb.nameOverride }}-ferretdb"
-            - name: FERRETDB_PORT
-              value: "{{ .Values.ferretdb.service.port }}"
-          command:
-            - sh
-            - -c
-            - |
-                until nc -z $FERRETDB_HOST $FERRETDB_PORT; do
-                  echo "Waiting for FerretDB server $FERRETDB_HOST:$FERRETDB_PORT to be ready...";
-                  sleep 2;
-                done;
-                echo "FerretDB server $FERRETDB_HOST:$FERRETDB_PORT is ready!";
       containers:
         - name: {{ include "chat-history.fullname" . }}
           securityContext:
@@ -90,21 +56,12 @@ spec:
           image: {{ .Values.image.chat_history.repository }}/{{ .Values.image.chat_history.name }}:{{ .Values.image.chat_history.tag }}
           imagePullPolicy: {{ .Values.image.chat_history.pullPolicy }}
           env:
-            # legacy MONGO_* envs still used in chat-history-svc
-            - name: CHAT_HISTORY_MONGO_HOST
-              value: "{{ .Values.ferretdb.nameOverride }}-ferretdb"
-            - name: CHAT_HISTORY_MONGO_PORT
-              value: "{{ .Values.ferretdb.service.port }}"
-            - name: MONGO_USER
+            {{- include "chat-history.postgresqlEnv" . | nindent 12 }}
+            - name: CHAT_HISTORY_POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: "mongo-database-secret"
-                  key: POSTGRES_USER
-            - name: MONGO_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: "mongo-database-secret"
-                  key: POSTGRES_PASSWORD
+                  name: "{{ .Values.postgresql.auth.existingSecret }}"
+                  key: "{{ .Values.postgresql.auth.secretKey }}"
           {{- if .Values.proxy.http_proxy }}
             - name: http_proxy
               value: {{ .Values.proxy.http_proxy }}

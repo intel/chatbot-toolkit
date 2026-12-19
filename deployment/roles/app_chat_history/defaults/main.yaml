@@ -15,11 +15,15 @@ chat_history_helm_release_name: "chat-history"
 chat_history_helm_chart_directory: "{{ deployment_dir }}/components/chat_history"
 chat_history_helm_default_values_file: "{{ deployment_dir }}/components/chat_history/values.yaml"
 
-# --- FerretDB/PostgreSQL ---
-chat_history_db_name: "CHAT_HISTORY"
-chat_history_db_password_secret_name: "mongo-database-secret"
+# --- PostgreSQL ---
+chat_history_db_name: "chat_history"
+chat_history_db_password_secret_name: "chat-history-postgresql-secret"
 chat_history_db_user: "chat_history"
-chat_history_db_password_file_name: "chat-history-postgres-password"
+chat_history_db_statefulset: "chat-history-postgresql"
+
+# --- Conversations kept by release 3.1 in FerretDB's PostgreSQL, moved on upgrade ---
+# Raise for a large 3.1 store; the role waits as long as the Job may run.
+chat_history_migration_job_deadline_seconds: 900
 
 # --- User-supplied Helm values append-block. This stays a dict —
 #     it is fed to `to_nice_yaml` directly into the rendered values file.

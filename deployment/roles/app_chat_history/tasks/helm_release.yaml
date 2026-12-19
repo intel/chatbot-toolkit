@@ -1,0 +1,18 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+---
+- name: "app_chat_history | Install or upgrade the Helm release"
+  kubernetes.core.helm:
+    name: "{{ chat_history_helm_release_name }}"
+    chart_ref: "{{ chat_history_helm_chart_directory }}"
+    post_renderer: "{{ _chat_history_post_renderer or omit }}"
+    namespace: "{{ chat_history_namespace }}"
+    values_files: "{{ values_files }}"
+    release_values: "{{ _chat_history_release_values | default({}) }}"
+    state: present
+    create_namespace: true
+    timeout: "{{ helm_timeout }}"
+  register: helm_repo_install_result
+  until: helm_repo_install_result is succeeded
+  retries: 5
+  delay: 15

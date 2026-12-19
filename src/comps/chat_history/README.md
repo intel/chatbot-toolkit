@@ -1,13 +1,13 @@
 # Chat History Microservice
 
-The Chat History Microservice provides persistent storage and retrieval of chat conversations using MongoDB as the backend database. This microservice enables applications to maintain conversation history, allowing users to access previous interactions and continue conversations seamlessly. The service supports creating, retrieving, updating, and deleting chat conversations with proper user authentication and authorization.
+The Chat History Microservice provides persistent storage and retrieval of chat conversations using PostgreSQL as the backend database. This microservice enables applications to maintain conversation history, allowing users to access previous interactions and continue conversations seamlessly. The service supports creating, retrieving, updating, and deleting chat conversations with proper user authentication and authorization.
 
 ## Table of Contents
 
 1. [Chat History Microservice](#chat-history-microservice)
 2. [Configuration Options](#configuration-options)
 3. [Getting Started](#getting-started)
-   - 3.1. [Prerequisite: Start MongoDB Database Server](#prerequisite-start-mongodb-database-server)
+   - 3.1. [Prerequisite: Start PostgreSQL Database Server](#prerequisite-start-postgresql-database-server)
    - 3.2. [🚀 Start Chat History Microservice with Python (Option 1)](#-start-chat-history-microservice-with-python-option-1)
      - 3.2.1. [Install Requirements](#install-requirements)
      - 3.2.2. [Start Microservice](#start-microservice)
@@ -20,6 +20,7 @@ The Chat History Microservice provides persistent storage and retrieval of chat 
 4. [Additional Information](#additional-information)
    - 4.1. [Project Structure](#project-structure)
    - 4.2. [Tests](#tests)
+   - 4.3. [Upgrading from 3.1](#upgrading-from-31)
 
 ---
 
@@ -29,8 +30,11 @@ The configuration for the Chat History Microservice is specified in the [impl/mi
 
 | Environment Variable | Default Value | Description                                            |
 |---------------------|---------|-------------------------------------------------------|
-| `CHAT_HISTORY_MONGO_HOST`        | `127.0.0.1` | MongoDB host address                                  |
-| `CHAT_HISTORY_MONGO_PORT`        | `27017`   | MongoDB port number                                   |
+| `CHAT_HISTORY_POSTGRES_HOST`     | `127.0.0.1` | PostgreSQL host address                               |
+| `CHAT_HISTORY_POSTGRES_PORT`     | `5432`    | PostgreSQL port number                                |
+| `CHAT_HISTORY_POSTGRES_USER`     | `chat_history` | PostgreSQL user                                  |
+| `CHAT_HISTORY_POSTGRES_PASSWORD` |           | PostgreSQL password                                   |
+| `CHAT_HISTORY_DATABASE_NAME`     | `chat_history` | PostgreSQL database; the service creates its table on startup |
 | `CHAT_HISTORY_USVC_PORT`        | `6120`       | (Optional) Chat History microservice port            |
 
 ## Getting started
@@ -39,8 +43,8 @@ There're 2 ways to run this microservice:
   - [via Python](#-start-chat-history-microservice-with-python-option-1)
   - [via Docker](#-start-chat-history-microservice-with-docker-option-2) **(recommended)**
 
-### Prerequisite: Start MongoDB Database Server
-The Chat History Microservice requires a MongoDB database to be operational and accessible. You can start MongoDB using Docker. Check out [MongoDB Readme](./impl/database/mongo/README.md) for more information.
+### Prerequisite: Start PostgreSQL Database Server
+The Chat History Microservice requires a PostgreSQL database to be operational and accessible. You can start PostgreSQL using Docker. Check out [PostgreSQL Readme](./impl/database/postgresql/README.md) for more information.
 
 ### 🚀 Start Chat History Microservice with Python (Option 1)
 
@@ -249,9 +253,13 @@ no output returned. 200 returned in case of succesful change.
 
 The project is organized into several directories:
 
-- `impl/`: This directory contains the implementation of the Chat History microservice, including the MongoDB integration and API endpoints.
+- `impl/`: This directory contains the implementation of the Chat History microservice, including the PostgreSQL integration and API endpoints.
 
 - `utils/`: This directory contains utility scripts and modules used by the Chat History Microservice for database operations and data validation.
 
 #### Tests
 - `src/tests/unit/chat_history/`: Contains unit tests for the Chat History Microservice components
+
+### Upgrading from 3.1
+
+Release 3.1 kept conversations in FerretDB. On upgrade, the deployment copies them into the PostgreSQL table with a one-off Job that runs `python -m utils.migrate_documentdb` in this image. Conversations keep their ids and owners. Each run of the Job writes the whole old store again: for ids it holds, the old store wins; conversations only in the new table are never deleted. The old store is removed only after every conversation is found in the new table. If the Job fails, the old store stays in place, the service stays at zero replicas, and the upgrade stops with the Job's last output; fix the cause and run the upgrade again. To return to 3.1 instead, tear down the chatbot layer, install 3.1 and restore the backup taken before the upgrade: `helm rollback` cannot recreate the old store's StatefulSet and Service, which the upgrade keeps outside the release.
