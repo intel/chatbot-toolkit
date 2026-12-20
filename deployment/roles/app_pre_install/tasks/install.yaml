@@ -8,6 +8,9 @@
   ansible.builtin.include_tasks:
     file: load_settings.yaml
 
+- name: "app_pre_install | Stop, before the count, when the configured vector store differs from the deployed one"
+  ansible.builtin.include_tasks: vector_store_guard.yaml
+
 # After load_settings, because the count Jobs need the image tag, and before
 # anything changes.
 - name: "app_pre_install | Count the data stores before a version change"

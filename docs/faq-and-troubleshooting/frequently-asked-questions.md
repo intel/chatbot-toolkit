@@ -68,6 +68,10 @@ To protect edits you have already made to the configuration. Either use a fresh 
 
 `milvus` (default), `redis-cluster` and `mssql`, selected with `vector_databases_vector_store`. See [Configuration](../configuration/configuration.md).
 
+### Why does the install stop saying the vector store would change?
+
+The configuration names another vector store than the one deployed, often because an install from before the default became `milvus` never set `vector_databases_vector_store`. Set the key to the deployed store to keep the documents, or follow [Changing the vector store of an installed deployment](../configuration/configuration.md#changing-the-vector-store-of-an-installed-deployment). `--force` does not skip this check.
+
 ### How do I change the LLM, embedding, or reranking model?
 
 List the models under `inference_models` in `env/<name>/config.chatbot.yaml`. Each entry must exist in `env/<name>/models-rag.yaml`. See [Models](../configuration/models.md).
