@@ -1,4 +1,4 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 ---
-_hpa_post_renderer: "{{ role_path }}/../../scripts/openshift_post_renderer.py"
+_hpa_keda_install_hint: "Install the Custom Metrics Autoscaler from OperatorHub into openshift-keda."

@@ -2,26 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 ---
 # =============================================================================
-# app_hpa Role Defaults — Prometheus Adapter configuration
+# app_hpa Role Defaults — autoscaling on Prometheus metrics with KEDA
 # =============================================================================
-# Configures the already-installed prometheus-adapter with solution-specific
-# custom metric rules (EDP, vLLM, etc.) for HPA scaling.
-#
-# Multi-tenant design:
-#   - Each solution provides rules tagged with `_solution: <name>`
-#   - On install: existing rules from other solutions are preserved, new rules merged
-#   - On teardown: only rules matching this solution's name are removed
+# KEDA (the platform's keda component; the Custom Metrics Autoscaler on OpenShift)
+# makes the HPAs from the ScaledObjects app_edp and app_pipeline render. This role
+# checks KEDA is there.
 
-# Unique identifier for this solution's rules (used to tag and filter)
-app_hpa_solution_name: "erag"
+app_hpa_edp_namespace: "{{ edp_namespace | default('edp') }}"                        # app_edp
+app_hpa_pipeline_namespace: "{{ pipeline_namespace | default(pipeline_type | default('chatqna')) }}"  # app_pipeline
 
-# File containing this solution's prometheus-adapter values.
-# The role reads `.rules.custom` from it; other keys (prometheus:, rules.default,
-# rules.resources) are ignored because the role builds those wrappers itself.
-app_hpa_rules_file: "{{ deployment_dir }}/components/hpa/prometheus_adapter.yaml"
-
-app_hpa_adapter_release_name: "prometheus-adapter"
-app_hpa_adapter_namespace: "monitoring"
-app_hpa_adapter_prometheus_url: "http://kube-prometheus-stack-prometheus.{{ app_hpa_adapter_namespace }}.svc"
-app_hpa_helm_repo_name: "prometheus-community"
-app_hpa_helm_repo_url: "https://prometheus-community.github.io/helm-charts"

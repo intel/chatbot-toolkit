@@ -178,7 +178,7 @@ See [images.md](images.md).
 
 ## Horizontal Pod Autoscaling
 
-`hpa_enabled: true` (default). Scales the guardrails and EDP on Prometheus custom metrics; see [Performance › Horizontal Pod Autoscaling](performance.md#horizontal-pod-autoscaling). Disable for: fixed workload, manual scaling, resource-constrained.
+`hpa_enabled: true` (default). Scales the guardrails and EDP on Prometheus metrics with KEDA (installed with the platform); see [Performance › Horizontal Pod Autoscaling](performance.md#horizontal-pod-autoscaling). Disable for: fixed workload, manual scaling, resource-constrained.
 
 ## UI
 
