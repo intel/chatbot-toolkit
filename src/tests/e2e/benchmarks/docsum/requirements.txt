@@ -1,4 +1,4 @@
 requests==2.33.1
 urllib3>=2.7.0
-transformers[sentencepiece]==5.10.0
+transformers[sentencepiece]==5.25.0
 pandas==2.2.2
