@@ -430,7 +430,8 @@ def collect_k8s_logs(request):
     test_start_time = datetime.utcnow().replace(tzinfo=timezone.utc).isoformat(timespec='seconds').replace("+00:00", "Z")
     yield
 
-    test_name = request.node.name
+    # Parametrize ids may contain path separators (e.g. "</html>"), keep the name a single path component
+    test_name = request.node.name.replace("/", "_").replace("\\", "_")
     log_dir = f"{TEST_LOGS_DIR}/{test_name}"
     os.makedirs(log_dir, exist_ok=True)
 
