@@ -13,8 +13,6 @@ import eval_multihop
 
 logger = logging.getLogger(__name__)
 
-CORPUS_FILE = "tmp_corpus.txt"
-
 RETRIEVAL_FLOORS = {
     "avg. Hits@10": 0.3,
     "avg. MRR@10": 0.2,
@@ -25,7 +23,6 @@ MIN_VALID_ANSWER_RATIO = 0.9
 
 
 def main_run(args_mock):
-    """Run eval_multihop.main() with the given flags and return its results."""
     with patch('sys.argv', ['script_name']):
         real_args = eval_multihop.args_parser()
 
@@ -39,17 +36,10 @@ def main_run(args_mock):
 
 
 def ratio(results, predicate):
-    """Return the share of results for which predicate holds, rounded to two decimals."""
     return round(sum(1 for r in results if predicate(r)) / len(results), 2) if results else 0.0
 
 
 def assert_floors(title, evaluation, extra_metrics, floors):
-    """Publish the metrics in the Allure description and fail if any is below its floor.
-
-    The floors are sanity limits set far below the values of a healthy deployment, so they
-    catch a broken pipeline (for example an empty knowledge base) rather than small changes
-    between models or hosts.
-    """
     assert evaluation and evaluation.get("results"), f"{title}: evaluation returned no results"
     overall = {**evaluation["overall"], **extra_metrics}
     rows = ["| Metric | Value | Floor |", "|---|---|---|"]
@@ -64,7 +54,6 @@ def assert_floors(title, evaluation, extra_metrics, floors):
 
 
 def assert_retrieval_floors(retrieval):
-    """Check the retrieval metrics and the share of queries the reranker returned documents for."""
     retrieval = retrieval or {}
     reranked = ratio(retrieval.get("results", []), lambda r: r["log"]["num_reranked_documents"] > 0)
     assert_floors(
@@ -77,35 +66,29 @@ def assert_retrieval_floors(retrieval):
 
 @pytest.fixture(scope="module")
 def multihop_corpus(edp_helper):
-    """Ingest the MultiHop corpus once for this module and remove it at module teardown.
-
-    The fixture is module-scoped, so pytest sets it up before the function-scoped autouse
-    edp_cleanup_after_test takes its snapshot of EDP files. The corpus is therefore in that
-    snapshot and survives the cleanup after each test, which would otherwise delete it right
-    after ingestion and leave the metric tests querying an empty knowledge base.
-    """
+    """Module-scoped so it is set up before the function-scoped autouse edp_cleanup_after_test snapshot and survives it."""
     files_before = edp_helper.list_files()
     assert files_before.status_code == 200, f"Failed to list EDP files: {files_before.text}"
     ids_before = {f["id"] for f in files_before.json()}
 
-    main_run(MagicMock(ingest_docs=True))
+    try:
+        main_run(MagicMock(ingest_docs=True))
 
-    files = edp_helper.list_files().json()
-    corpus = next((f for f in files if f["object_name"] == CORPUS_FILE), None)
-    assert corpus is not None, f"{CORPUS_FILE} not found in EDP after ingestion"
-    assert corpus["status"] == "ingested", f"{CORPUS_FILE} has status {corpus['status']}, expected ingested"
-    yield corpus
-    edp_helper.cleanup_all_files_and_links(file_ids_to_keep=ids_before)
+        files = edp_helper.list_files().json()
+        corpus = next((f for f in files if f["object_name"] == eval_multihop.CORPUS_FILE), None)
+        assert corpus is not None, f"{eval_multihop.CORPUS_FILE} not found in EDP after ingestion"
+        assert corpus["status"] == "ingested", f"{eval_multihop.CORPUS_FILE} has status {corpus['status']}, expected ingested"
+        yield corpus
+    finally:
+        edp_helper.cleanup_all_files_and_links(file_ids_to_keep=ids_before)
 
 
 def test_ingest_docs(multihop_corpus):
-    """Ingest the MultiHop corpus and check that EDP split it into chunks"""
-    assert multihop_corpus["chunks_total"] > 0, f"{CORPUS_FILE} was ingested with no chunks"
+    assert multihop_corpus["chunks_total"] > 0, f"{eval_multihop.CORPUS_FILE} was ingested with no chunks"
 
 
 @pytest.mark.usefixtures("multihop_corpus", "allure_attach_output")
 def test_generation_metrics():
-    """Generate answers for the MultiHop queries and check that nearly all of them are answered"""
     generation = main_run(MagicMock(generation_metrics=True)).get("generation") or {}
     answered = ratio(generation.get("results", []), lambda r: r["valid"])
     assert_floors(
@@ -118,18 +101,15 @@ def test_generation_metrics():
 
 @pytest.mark.usefixtures("multihop_corpus", "allure_attach_output")
 def test_retrieval_metrics():
-    """Retrieve documents for the MultiHop queries and check the retrieval metrics against their floors"""
     assert_retrieval_floors(main_run(MagicMock(retrieval_metrics=True)).get("retrieval"))
 
 
 @pytest.mark.usefixtures("multihop_corpus", "allure_attach_output")
 def test_retrieval_metrics_with_skip_normalize():
-    """Run retrieval metrics with skip_normalize and check them against their floors"""
     assert_retrieval_floors(main_run(MagicMock(retrieval_metrics=True, skip_normalize=True)).get("retrieval"))
 
 
 @pytest.mark.skip("RAGAs metric requires additional components")
-@pytest.mark.usefixtures("multihop_corpus")
 def test_ragas_metrics():
     args = MagicMock(ragas_metrics=True)
     main_run(args)
