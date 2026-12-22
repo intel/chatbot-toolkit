@@ -1,0 +1,14 @@
+timeout: 40m
+exit-code: 2
+list-all-pkgs: true
+format: template
+template: '@.github/custom_tools/trivy/sdl-template.tpl'
+output: sdl-scan-results.csv
+scan:
+  scanners:
+    - vuln
+severity:
+  - HIGH
+  - CRITICAL
+skip-dirs:
+  - /compliance/
