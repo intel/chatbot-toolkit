@@ -19,13 +19,13 @@ def test_api_health_checks(generic_api_helper):
     Find the services that expose /v1/health_check API.
     For each service check if the health check API, called with the liveness probe's
     scheme (http or https), returns HTTP status code 200.
-    Omit pods in kube-system, monitoring, monitoring-traces and auth-apisix namespaces.
+    Omit pods in kube-system, monitoring and auth-apisix namespaces.
     """
     svcs = []
     pods = kr8s.get("pods", namespace=kr8s.ALL)
     for pod in pods:
         ns = pod.metadata.namespace
-        if ns in ["kube-system", "monitoring", "auth-apisix", "monitoring-traces"]:
+        if ns in ["kube-system", "monitoring", "auth-apisix"]:
             continue
         container = pod.spec.containers[0]
         if container.get('livenessProbe'):
