@@ -14,9 +14,9 @@ import eval_multihop
 logger = logging.getLogger(__name__)
 
 RETRIEVAL_FLOORS = {
-    "avg. Hits@10": 0.3,
-    "avg. MRR@10": 0.2,
-    "avg. Hits@10_retrieved": 0.3,
+    "avg. Hits@10": 0.6,
+    "avg. MRR@10": 0.56,
+    "avg. Hits@10_retrieved": 0.62,
 }
 MIN_RERANKED_QUERY_RATIO = 0.5
 MIN_VALID_ANSWER_RATIO = 0.9
