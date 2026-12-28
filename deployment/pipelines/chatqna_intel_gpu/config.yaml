@@ -29,9 +29,8 @@ ui_enabled: true
 # --- Inference models (app_inference_models - deployed via model-manager.sh) ---
 # Each entry maps to a model in deployment/models.yaml.
 # The role deploys them, waits for readiness, and computes endpoints dynamically.
-# GPU models take their size from the catalog (4 CPUs for the LLM). cpu, memory and replicas set here win for
-# CPU models.
-inference_auto_size: false
+# For a GPU model just pick the name: it takes its CPU and memory from the catalog, and auto-sizing is skipped.
+# CPU models use the cpu, memory and replicas set here, or the catalog values.
 inference_namespace: "llm-inference"
 inference_models:
   - name: qwen3-32b-xpu

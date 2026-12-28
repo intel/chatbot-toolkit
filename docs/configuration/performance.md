@@ -147,6 +147,8 @@ Model servers (LLM, embedding, reranking) are deployed by **Intel® Inference To
 
 **Automatic Configuration** (default): With `inference_auto_size: true`, the installer probes the topology of every node (physical cores, NUMA nodes, memory) and overrides the catalog `cpu`, `memory`, and `replicas` values with NUMA-aware ones. Manual configuration is only required when `inference_auto_size: false` is set in `env/<name>/config.chatbot.yaml`.
 
+Automatic configuration applies to CPU-only pipelines. When `inference_models` contains a GPU model, it is skipped: GPU models take their CPU and memory from the catalog, and CPU models use the catalog values or the `cpu`, `memory`, and `replicas` set in `inference_models`.
+
 **Manual Configuration:**
 
 Edit the model entry in the catalog (`env/<name>/models-rag.yaml`), then redeploy with `./model-manager deploy <name> --wait`.

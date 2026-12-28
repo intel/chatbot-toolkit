@@ -34,12 +34,13 @@ def _render(expression, variables):
     return Templar(loader=DataLoader(), variables=variables).template(trust_as_template(expression))
 
 
-def _facts(models, auto_size=False):
+def _facts(models, auto_size=True):
     """The role's facts up to the deploy, for catalog-verbatim sizing."""
     v = {**_yaml(_ROLE / "defaults" / "main.yaml"), "inference_models": models, "_mm_catalog": CATALOG,
          "inference_auto_size": auto_size, "inference_model_manager_path": "model-manager"}
     for name in ("Extract baseline sizes per role from catalog", "Apply the sizes set in inference_models",
-                 "Find the GPU models (catalog gpus)", "CPU roles present in this pipeline"):
+                 "Find the GPU models (catalog gpus)", "Decide whether to auto-size",
+                 "CPU roles present in this pipeline"):
         task = TASKS[name]
         for item in models if "loop" in task else [None]:
             for key, value in task["ansible.builtin.set_fact"].items():
@@ -74,12 +75,18 @@ def test_only_cpu_roles_count_for_cpu_sizing():
     assert _facts(CONFIG["inference_models"])["_roles_present"] == ["embedding"]
 
 
-@pytest.mark.parametrize("models, auto_size, ok", [
-    (CONFIG["inference_models"], True, False), (CONFIG["inference_models"], False, True),
-    ([{"name": "llama3-8b-awq", "role": "llm"}], True, True)])
-def test_auto_sizing_is_refused_with_a_gpu_model(models, auto_size, ok):
-    condition = TASKS["Refuse auto-sizing with a GPU model"]["ansible.builtin.assert"]["that"]
-    assert _render("{{ " + condition + " }}", _facts(models, auto_size)) is ok
+@pytest.mark.parametrize("models, auto_size, expected", [
+    (CONFIG["inference_models"], True, False), (CONFIG["inference_models"], False, False),
+    ([{"name": "llama3-8b-awq", "role": "llm"}], True, True),
+    ([{"name": "llama3-8b-awq", "role": "llm"}], False, False)])
+def test_auto_sizing_is_skipped_with_a_gpu_model(models, auto_size, expected):
+    assert _facts(models, auto_size)["_auto_size"] is expected
+
+
+def test_the_calculator_follows_the_auto_size_decision():
+    assert TASKS["Compute replicas and adjusted LLM size"]["when"] == "_auto_size | bool"
+    assert TASKS["Build per-role deploy overrides (catalog verbatim)"]["when"] == "not (_auto_size | bool)"
+    assert "inference_auto_size" not in CONFIG
 
 
 def test_the_default_llm_and_reranker_fit_on_one_card():
