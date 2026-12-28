@@ -15,7 +15,7 @@ from tests.e2e.benchmarks.chatqna.pysweep.config import load_config
 from tests.e2e.benchmarks.chatqna.pysweep.pre_bench import seed
 from tests.e2e.benchmarks.chatqna.pysweep.properties.base import Plane, PropertyReadError
 from tests.e2e.validation.buildcfg import cfg
-from tests.e2e.validation.pysweep.test_pysweep_bench_unit import _client
+from tests.unit.pysweep.test_pysweep_bench_unit import _client
 
 
 class Cluster:
