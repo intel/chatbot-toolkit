@@ -99,7 +99,7 @@ def _client(**overrides):
 def _parse_benchmark_argv(argv):
     """Parse argv with a parser rebuilt from ``benchmark.parse_args``'s source."""
     source = (
-        Path(__file__).resolve().parents[3] / "e2e/benchmarks/chatqna/benchmark.py"
+        Path(__file__).resolve().parents[2] / "e2e/benchmarks/chatqna/benchmark.py"
     ).read_text()
     tree = ast.parse(source)
     func = next(
@@ -466,7 +466,7 @@ def test_result_file_name_stays_within_the_filesystem_limit():
     assert len(Path(filtered).name) <= 255
     # The shipped example must also be nameable.
     example = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[2]
         / "e2e/benchmarks/chatqna/pysweep/configs/sweep.yaml"
     )
     shipped = load_config(example)

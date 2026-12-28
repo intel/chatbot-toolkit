@@ -462,16 +462,13 @@ tox -e e2e -- -k pysweep \
   --credentials-file=<path>/default_credentials.txt
 ```
 
-The unit tests — every `*_unit.py` module, which is the majority of them — need
-neither a cluster nor a deployment config, and have their own environment:
+The unit tests need neither a cluster nor a deployment config. They live in
+`src/tests/unit/pysweep/`, outside the e2e suite, and have their own environment:
 
 ```bash
 cd src
 tox -e pysweep_unit_tests
 ```
-
-It runs only the `*_unit.py` modules, with `--confcutdir` so pytest doesn't load
-`tests/e2e/conftest.py`, whose session fixtures need a deployment.
 
 Without tox (venv with the requirements installed, from the repo root):
 

@@ -63,7 +63,7 @@ def _write(tmp_path, text):
 def _benchmark_option_flags():
     """Parsed from source: importing benchmark.py pulls in transformers."""
     source = (
-        Path(__file__).resolve().parents[3] / "e2e/benchmarks/chatqna/benchmark.py"
+        Path(__file__).resolve().parents[2] / "e2e/benchmarks/chatqna/benchmark.py"
     ).read_text()
     tree = ast.parse(source)
     parse_args = next(
@@ -323,7 +323,7 @@ def test_varying_paths_reports_only_multi_valued_knobs():
 @allure.feature("pysweep")
 def test_shipped_example_sweep_config_is_valid():
     example = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[2]
         / "e2e/benchmarks/chatqna/pysweep/configs/sweep.yaml"
     )
     cfg = load_config(example)
@@ -358,7 +358,7 @@ def test_run_config_rejects_non_boolean():
 @allure.feature("pysweep")
 def test_shipped_example_run_config_is_valid():
     example = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[2]
         / "e2e/benchmarks/chatqna/pysweep/configs/general.yaml"
     )
     assert load_run_config(example).display_kubernetes_client_logs is False
