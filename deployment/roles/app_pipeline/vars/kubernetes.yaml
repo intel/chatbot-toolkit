@@ -3,7 +3,9 @@
 ---
 _pipeline_post_renderer: ""
 _pipeline_fixed_uids: true
-_pipeline_hpa_provider: prometheus-adapter
+# KEDA's prometheus trigger queries kube-prometheus-stack directly.
+_pipeline_keda_prometheus_url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
+_pipeline_keda_bearer_auth: false
 _pipeline_service_ca: ""
 # The GMC controller's ports called from outside the mesh: the apiserver calls the
 # admission webhook. Only these ports accept plain TCP under STRICT.

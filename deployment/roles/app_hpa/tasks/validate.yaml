@@ -1,18 +1,30 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 ---
-- name: "app_hpa | Validate — check EDP custom metric"
-  when: edp_enabled | default(false) | bool
-  ansible.builtin.command:
-    cmd: >-
-      kubectl get --raw /apis/custom.metrics.k8s.io/v1beta1/namespaces/edp/services/edp-backend/edp_backend_files_to_upload
-  environment:
-    KUBECONFIG: "{{ kubeconfig | default(lookup('env', 'KUBECONFIG')) }}"
-  register: hpa_edp_check
-  changed_when: false
-  failed_when: hpa_edp_check.rc != 0
+# KEDA sets Ready once its trigger queries answer: Prometheus is reachable and the
+# HPA it made gets a metric.
+- name: "app_hpa | Validate — list ScaledObjects"
+  kubernetes.core.k8s_info:
+    api_version: keda.sh/v1alpha1
+    kind: ScaledObject
+    namespace: "{{ item }}"
+  loop: "{{ [app_hpa_pipeline_namespace] + ([app_hpa_edp_namespace] if edp_enabled | default(false) | bool else []) }}"
+  register: _hpa_scaled_objects
 
-- name: "app_hpa | Validate — display EDP metric value"
-  when: edp_enabled | default(false) | bool
-  ansible.builtin.debug:
-    msg: "Custom metric edp_backend_files_to_upload is available: {{ hpa_edp_check.stdout }}"
+- name: "app_hpa | Validate — assert ScaledObjects are Ready"
+  vars:
+    _all: "{{ _hpa_scaled_objects.results | map(attribute='resources') | flatten }}"
+    _not_ready: >-
+      {%- set out = [] -%}
+      {%- for so in _all -%}
+      {%-   if not ((so.status | default({})).conditions | default([])
+                    | selectattr('type', 'eq', 'Ready') | selectattr('status', 'eq', 'True') | list) -%}
+      {%-     set _ = out.append(so.metadata.name) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+  ansible.builtin.assert:
+    that: _not_ready | length == 0
+    fail_msg: "ScaledObjects not Ready: {{ _not_ready | join(', ') }}. See kubectl describe scaledobject."
+    success_msg: "ScaledObjects Ready: {{ _all | map(attribute='metadata.name') | join(', ') or 'none' }}"
+    quiet: true

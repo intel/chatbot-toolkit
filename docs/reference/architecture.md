@@ -62,7 +62,7 @@ The **Enabled** column is the fallback in `components.yaml`, used only when noth
 | `app_chat_history` | No (on in every flavour) | `app_pre_install`, `app_apisix` | Chat conversation history service |
 | `app_nats` | Yes | `app_pre_install` | NATS JetStream for GMC router state (NKey auth) |
 | `app_fingerprint` | Yes | `app_pre_install`, `app_apisix`, `app_nats` | System fingerprint service for config integrity |
-| `app_hpa` | Yes | `app_pre_install` | Horizontal Pod Autoscaler for pipeline microservices |
+| `app_hpa` | Yes | `app_pre_install` | Checks KEDA, which scales the guards and the EDP text extractor (ScaledObjects in `app_pipeline` and `app_edp`) |
 | `app_pipeline` | Yes | `app_pre_install`, `app_hpa`, `app_nats`, `app_fingerprint` | Composes and deploys the selected pipeline via GMC |
 | `app_edp` | No (on in every flavour) | `app_vector_databases`, `app_apisix`, `app_hpa` | Enhanced Data Preparation (Celery + FastAPI + SQLAlchemy) |
 | `app_mcp_gateway` | No (on in every flavour) | `app_edp`, `app_keycloak_config` | Model Context Protocol gateway (FastMCP) |
@@ -231,7 +231,7 @@ At `install chatbot`:
 5. **app_apisix**: Deploys APISIX gateway, provisions ClusterRole for watchers
 6. **app_nats**: Deploys NATS JetStream with NKey auth
 7. **app_fingerprint**: Deploys fingerprint service
-8. **app_hpa** (if enabled): Applies HPA resources
+8. **app_hpa** (if enabled): Checks KEDA is installed and validates the ScaledObjects
 9. **app_pipeline**: Composes GMConnector CR, deploys GMC operator + router + step services
 10. **app_edp** (if enabled): Deploys EDP API, Celery, PostgreSQL
 11. **app_mcp_gateway** (if enabled): Deploys MCP gateway

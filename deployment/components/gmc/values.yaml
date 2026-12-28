@@ -295,6 +295,9 @@ monitoring:
   # Namespace Grafana's sidecar watches for dashboard ConfigMaps.
   dashboardNamespace: monitoring
 
-# What makes the HPAs with hpa_enabled: prometheus-adapter, or keda, which has no
-# rules for the guards (only the EDP text extractor scales then).
-hpaProvider: prometheus-adapter
+# With hpa_enabled KEDA ScaledObjects scale the guards on their request latency in
+# Prometheus. Not with bearerAuth (OpenShift's Thanos Querier): the guards keep their replicas.
+keda:
+  prometheus:
+    serverAddress: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
+    bearerAuth: false

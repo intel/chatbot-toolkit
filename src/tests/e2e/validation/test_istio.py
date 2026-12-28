@@ -107,8 +107,6 @@ telemetry_endpoints = [
     # loki-memberlist is a headless service; ready_pods() returns [] so ztunnel log lines
     # can never be matched — verify_query_blocked always TIMEOUTs. The authz policy still protects it.
     # "loki-memberlist.monitoring.svc.cluster.local:7946",
-    # prometheus-adapter serves Kubernetes aggregated API called by kube-apiserver (not in mesh)
-    # "prometheus-adapter.monitoring.svc.cluster.local:443",
     "prometheus-operated.monitoring.svc.cluster.local:9090",
     "kube-prometheus-stack-grafana.monitoring.svc.cluster.local:80",
     "kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:8080",

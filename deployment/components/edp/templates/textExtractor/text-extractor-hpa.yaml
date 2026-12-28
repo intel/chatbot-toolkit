@@ -1,58 +1,18 @@
-{{- /* The text extractor's autoscaler with hpa_enabled: an HPA on the Prometheus Adapter's
-       metrics, or with hpaProvider keda a ScaledObject, from which KEDA makes the HPA. */}}
-{{- if and .Values.hpa_enabled (not (include "helm-edp.textExtractor.keda" .)) }}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ include "helm-edp.textExtractor.scaledName" . }}
-  labels:
-    {{- include "helm-edp.selectorLabels" . | nindent 4 }}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: {{ include "helm-edp.textExtractor.scaledName" . }}
-  minReplicas: {{ (((.Values).textExtractor).hpa).minReplicas | default 1 }}
-  maxReplicas: {{ (((.Values).textExtractor).hpa).maxReplicas | default 4 }}
-  metrics:
-  - type: Object
-    object:
-      metric:
-        name: edp_backend_files_to_upload
-      describedObject:
-        apiVersion: v1
-        kind: Service
-        name: edp-backend
-      target:
-        type: Value
-        value: {{ (((.Values).textExtractor).hpa).scaleUpTargetValue | default 2 }}
-  - type: Object
-    object:
-      metric:
-        name: edp_backend_files_active
-      describedObject:
-        apiVersion: v1
-        kind: Service
-        name: edp-backend
-      target:
-        type: Value
-        value: {{ (((.Values).textExtractor).hpa).scaleDownTargetValue | default "500m" }}
-  behavior:
-    {{- include "helm-edp.textExtractor.hpaBehavior" . | nindent 4 }}
-{{- end }}
+{{- /* The text extractor's autoscaler with hpa_enabled: a ScaledObject, from which KEDA
+       makes the HPA. */}}
 {{- if include "helm-edp.textExtractor.keda" . }}
 {{- $name := include "helm-edp.textExtractor.scaledName" . }}
 {{- $hpa := .Values.textExtractor.hpa }}
+{{- $bearer := include "helm-edp.textExtractor.kedaBearer" . }}
 {{- $down := toString ($hpa.scaleDownTargetValue | default "500m") }}
 {{- if hasSuffix "m" $down }}{{ $down = toString (divf (trimSuffix "m" $down | float64) 1000) }}{{ end }}
-{{- /* The queues of the Prometheus Adapter rules (components/hpa/prometheus_adapter.yaml);
-       the HPA dashboard (gmc) plots the same queries. */}}
+{{- /* The HPA dashboard (gmc) plots the same queries. */}}
+{{- $sel := printf `service="edp-backend",namespace="%s"` .Release.Namespace }}
 {{- $triggers := list
       (dict "name" "files-to-upload" "threshold" (toString ($hpa.scaleUpTargetValue | default 2))
-            "query" `sum(edp_files_uploaded_total{service="edp-backend"}) + sum(edp_links_uploaded_total{service="edp-backend"})`)
+            "query" (printf `sum(edp_files_uploaded_total{%[1]s}) + sum(edp_links_uploaded_total{%[1]s})` $sel))
       (dict "name" "files-active" "threshold" $down
-            "query" `sum(edp_files_uploaded_total{service="edp-backend"}) + sum(edp_files_text_extracting_total{service="edp-backend"}) + sum(edp_links_uploaded_total{service="edp-backend"}) + sum(edp_links_text_extracting_total{service="edp-backend"})`) }}
----
+            "query" (printf `sum(edp_files_uploaded_total{%[1]s}) + sum(edp_files_text_extracting_total{%[1]s}) + sum(edp_links_uploaded_total{%[1]s}) + sum(edp_links_text_extracting_total{%[1]s})` $sel)) }}
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -70,20 +30,21 @@ spec:
     horizontalPodAutoscalerConfig:
       behavior:
         {{- include "helm-edp.textExtractor.hpaBehavior" . | nindent 8 }}
-  # metricType Value: the HPA scales on value / target times the current
-  # replicas, as for the Object metrics of the Prometheus Adapter.
+  # metricType Value: the HPA scales on value / target times the current replicas.
   triggers:
     {{- range $triggers }}
     - type: prometheus
       name: {{ .name }}
       metricType: Value
       metadata:
-        serverAddress: {{ required "keda.prometheus.serverAddress is required with hpaProvider keda" $.Values.keda.prometheus.serverAddress | quote }}
-        namespace: {{ $.Release.Namespace }}
-        authModes: bearer
+        serverAddress: {{ required "keda.prometheus.serverAddress is required with hpa_enabled" $.Values.keda.prometheus.serverAddress | quote }}
         query: {{ .query }}
         threshold: {{ .threshold | quote }}
+        {{- if $bearer }}
+        namespace: {{ $.Release.Namespace }}
+        authModes: bearer
       authenticationRef:
         name: {{ $name }}-prometheus
+        {{- end }}
     {{- end }}
 {{- end }}

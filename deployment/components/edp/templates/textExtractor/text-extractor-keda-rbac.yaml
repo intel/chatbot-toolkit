@@ -1,4 +1,4 @@
-{{- if include "helm-edp.textExtractor.keda" . }}
+{{- if include "helm-edp.textExtractor.kedaBearer" . }}
 {{- $name := include "helm-edp.textExtractor.scaledName" . }}
 apiVersion: v1
 kind: ServiceAccount

@@ -64,7 +64,10 @@ fingerprint:
 {% if hpa_enabled is defined %}
 hpa_enabled: {{ hpa_enabled }}
 {% endif %}
-hpaProvider: {{ _pipeline_hpa_provider }}
+keda:
+  prometheus:
+    serverAddress: "{{ _pipeline_keda_prometheus_url }}"
+    bearerAuth: {{ _pipeline_keda_bearer_auth | bool | lower }}
 
 images:
   gmcManager:
