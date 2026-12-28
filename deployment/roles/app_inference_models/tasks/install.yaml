@@ -18,15 +18,6 @@
       No inference_models configured.  Ensure your config.chatbot.yaml has an
       'inference_models' list with at least one entry.
 
-- name: "app_inference_models | Validate kubernetes_accelerator value"
-  ansible.builtin.assert:
-    that: (kubernetes_accelerator | default('cpu')) in inference_accelerator_profiles
-    fail_msg: >-
-      Unknown kubernetes_accelerator '{{ kubernetes_accelerator | default('cpu') }}'.
-      Known profiles: {{ inference_accelerator_profiles.keys() | list }}.
-      A typo here would silently deploy every model on CPU.
-    quiet: true
-
 - name: "app_inference_models | Assert upload mode declares embedding models only"
   ansible.builtin.assert:
     that: inference_models | rejectattr('role', 'equalto', 'embedding') | list | length == 0
@@ -90,14 +81,33 @@
                    | list))
       }}
 
-- name: "app_inference_models | Roles present in this pipeline"
+- name: "app_inference_models | Apply the sizes set in inference_models"
+  ansible.builtin.set_fact:
+    _sizing_baseline: "{{ _sizing_baseline | combine({item.role: item}, recursive=True) }}"
+  loop: "{{ inference_models }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.role }})"
+
+- name: "app_inference_models | Find the GPU models (catalog gpus)"
+  ansible.builtin.set_fact:
+    _gpu_models: "{{ _mm_catalog.models | selectattr('gpus', 'defined') | map(attribute='name') | list }}"
+
+- name: "app_inference_models | Refuse auto-sizing with a GPU model"
+  ansible.builtin.assert:
+    that: not (inference_auto_size | bool) or inference_models | selectattr('name', 'in', _gpu_models) | length == 0
+    fail_msg: >-
+      calculate_replicas.py sizes CPU models only: set inference_auto_size: false, which takes the sizes from
+      models-rag.yaml and inference_models.
+    quiet: true
+
+- name: "app_inference_models | CPU roles present in this pipeline"
   # Pipelines that don't use every role (e.g. docsum → llm-only) must NOT feed
   # phantom embedding/reranking sizes to calculate_replicas.py — the calculator
   # is already zero-size-aware (see its VLLM_MEMORY / n guards), and passing
   # non-zero defaults for absent roles causes it to over-constrain the LLM to
   # fit alongside services that will never be deployed.
   ansible.builtin.set_fact:
-    _roles_present: "{{ inference_models | map(attribute='role') | list }}"
+    _roles_present: "{{ inference_models | rejectattr('name', 'in', _gpu_models) | map(attribute='role') | list }}"
 
 - name: "app_inference_models | debug | Baseline sizes (from catalog)"
   ansible.builtin.debug:
@@ -457,12 +467,13 @@
   ansible.builtin.debug:
     msg: >-
       {{ inference_model_manager_path }} deploy {{ item.name }}
+      {% if item.name not in _gpu_models %}
       --cpu {{ _deploy_overrides[item.role].cpu }}
       --memory {{ _deploy_overrides[item.role].memory }}
+      {% endif %}
       --replicas {{ _deploy_overrides[item.role].replicas }}
       --label {{ inference_owner_label }}
-      {% if item.accelerator is defined %}--accelerator {{ item.accelerator }}{% endif %}
-      {% if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort' %}
+      {% if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort' and item.name not in _gpu_models %}
       --env OMP_NUM_THREADS={{ _deploy_overrides[item.role].cpu }}
       --env VLLM_CPU_OMP_THREADS_BIND={{ _bind_lists[item.role] }}
       {% endif %}
@@ -477,18 +488,23 @@
       {{
         [
           inference_model_manager_path, 'deploy', item.name,
-          '--cpu',      _deploy_overrides[item.role].cpu    | string,
-          '--memory',   _deploy_overrides[item.role].memory | string,
           '--replicas', _deploy_overrides[item.role].replicas | string,
           '--label',    inference_owner_label,
         ]
-        + (['--accelerator', item.accelerator] if item.accelerator is defined else [])
+        + (
+          [
+            '--cpu',    _deploy_overrides[item.role].cpu    | string,
+            '--memory', _deploy_overrides[item.role].memory | string,
+          ]
+          if item.name not in _gpu_models
+          else []
+        )
         + (
           [
             '--env', 'OMP_NUM_THREADS=' ~ (_deploy_overrides[item.role].cpu | string),
             '--env', 'VLLM_CPU_OMP_THREADS_BIND=' ~ (_bind_lists[item.role] | trim),
           ]
-          if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort'
+          if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort' and item.name not in _gpu_models
           else []
         )
         + ['--wait', '--wait-timeout', '1200']
@@ -497,17 +513,6 @@
   vars:
     _inference_models_deploy_env:
       MM_CPU_POLICY: "{{ kubernetes_cpu_policy | default('nri-balloons') }}"
-      # Accelerator plumbing (see defaults/main.yaml). On intel-gpu: MM_VLLM_RUNTIME
-      # swaps the logical `vllm` runtime for vllm-xpu and MM_ACCEL_RESOURCE
-      # (gpu.intel.com/xe) is requested per pod; MM_ACCEL_RENDER_GID adds the host
-      # `render` group as a pod supplementalGroup so the non-root vLLM-XPU pod can
-      # enumerate the GPU. All empty on CPU (and whenever the profile leaves them
-      # unset), so model-manager emits none of the GPU wiring. A model's per-entry
-      # accelerator: (passed as --accelerator above) overrides MM_ACCELERATOR.
-      MM_ACCELERATOR: "{{ kubernetes_accelerator | default('cpu') }}"
-      MM_VLLM_RUNTIME: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).vllm_runtime | default('') }}"
-      MM_ACCEL_RESOURCE: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).k8s_resource | default('') }}"
-      MM_ACCEL_RENDER_GID: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).render_group_gid | default('') }}"
   loop: "{{ inference_models }}"
   loop_control:
     label: "{{ item.name }} ({{ item.role }})"

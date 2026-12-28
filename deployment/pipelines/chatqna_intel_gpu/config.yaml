@@ -4,15 +4,11 @@
 # =============================================================================
 # Pipeline defaults - fetched via: toolkit_manager.sh init chatbot --flavour chatqna_intel_gpu
 # =============================================================================
-# Thin flavour: the ChatQnA graph (pipeline_type: chatqna) served on an Intel GPU.
-# EXPERIMENTAL: Intel discrete GPU (Arc B-Series / Battlemage / XPU) support is
-# experimental and intended for evaluation.
-# The delta vs chatqna is kubernetes_accelerator=intel-gpu, which makes model-manager
-# serve the LLM on the vLLM-XPU runtime (intel/vllm:0.21.0-xpu) and request
-# gpu.intel.com/xe per pod. Embedding and reranking are pinned back to CPU via their
-# per-entry `accelerator: cpu` under inference_models below — so the split (LLM on
-# GPU, embed+rerank on CPU) is expressed here in the config. Requires the core
-# cluster to be installed with the intel_gpu_operator (kubernetes_accelerator=intel-gpu).
+# Thin flavour: the ChatQnA graph (pipeline_type: chatqna) with the LLM and the reranker on Intel GPUs and the
+# embedding model on CPU. EXPERIMENTAL: for evaluation.
+# The LLM and the reranker share one card. In global_config.yaml, keep kubernetes_accelerator: cpu and set
+#   intel_gpu_plugin_shared_dev_num: 2
+#   intel_gpu_plugin_allocation_policy: packed
 
 # --- Container images ---
 registry: "docker.io/intel"
@@ -22,12 +18,6 @@ registry: "docker.io/intel"
 pipeline_type: "chatqna"
 pipeline_variant: "base"
 # solution_language: "auto"                 # auto | en | pl
-
-# --- Accelerator (app_inference_models) ---
-# Cluster serves the LLM on Intel GPU (XPU); embed/rerank are pinned back to CPU via
-# their per-entry accelerator: under inference_models. CPU is the default in every
-# other flavour — this is the one config that opts into the GPU.
-kubernetes_accelerator: "intel-gpu"
 
 # --- Components ---
 vector_databases_enabled: true
@@ -39,18 +29,19 @@ ui_enabled: true
 # --- Inference models (app_inference_models - deployed via model-manager.sh) ---
 # Each entry maps to a model in deployment/models.yaml.
 # The role deploys them, waits for readiness, and computes endpoints dynamically.
-# accelerator: is passed to model-manager as --accelerator. Omit it (llm) to follow
-# the cluster onto the GPU; set `cpu` (embed/rerank) to pin to CPU on this GPU cluster.
+# GPU models take their size from the catalog (4 CPUs for the LLM). cpu, memory and replicas set here win for
+# CPU models.
+inference_auto_size: false
 inference_namespace: "llm-inference"
 inference_models:
-  - name: llama3-8b-awq
+  - name: qwen3-32b-xpu
     role: llm
+  - name: bge-reranker-v2-m3-xpu
+    role: reranking
   - name: nomic-embed
     role: embedding
-    accelerator: cpu
-  - name: bge-reranker-v2-m3
-    role: reranking
-    accelerator: cpu
+    cpu: 8
+    replicas: 2
 
 # --- Ansible settings ---
 #secure_logs: false
