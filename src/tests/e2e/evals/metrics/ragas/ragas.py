@@ -14,7 +14,7 @@ from langchain_openai import ChatOpenAI
 # import * is only allowed at module level according to python syntax
 try:
     # from ragas.metrics import *
-    from ragas import evaluate
+    from ragas import RunConfig, evaluate
     from ragas.metrics import (
         answer_correctness,
         answer_relevancy,
@@ -65,12 +65,14 @@ class RagasMetric:
         embeddings: Optional[Embeddings] = None,
         metrics: Optional[list[str]] = None,
         use_vllm: Optional[bool] = False,
+        run_config: Optional[RunConfig] = None,
     ):
         self.threshold = threshold
         self.model = model
         self.model_name = model_name
         self.embeddings = embeddings
         self.metrics = metrics
+        self.run_config = run_config
 
         openai_key = os.getenv("OPENAI_API_KEY", None)
         if openai_key is not None:
@@ -157,6 +159,7 @@ class RagasMetric:
             metrics=self.metrics,
             llm=self.chat_model,
             embeddings=self.embeddings,
+            run_config=self.run_config,
         )
         return self.score
 

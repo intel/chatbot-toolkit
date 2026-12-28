@@ -81,7 +81,23 @@ export no_proxy=localhost,127.0.0.1,inteltoolkits.ai,s3.inteltoolkits.ai,keycloa
 
 _This step is required only for computing RAGAS metrics._
 
-To calculate RAGAS metrics, a separate LLM as a Judge service, a dedicated language model responsible for evaluating answer quality, is required. You can launch the service by using existing scripts provided elsewhere in the project.
+To calculate RAGAS metrics, an LLM as a Judge service, a language model responsible for evaluating answer quality, is required. You can either reuse the LLM already deployed as part of the RAG pipeline (Option 1) or launch a separate judge by using existing scripts provided elsewhere in the project (Option 2).
+
+#### Reuse the LLM from the RAG pipeline (Option 1)
+
+The RAG pipeline runs its LLM in the `llm-inference` namespace. Expose it locally with `kubectl port-forward`, using the service name of the LLM in your RAG pipeline. The example uses the service name from the default RAG pipeline configuration.
+
+```bash
+# Forward the in-cluster KServe LLM service to localhost:8008
+kubectl port-forward -n llm-inference svc/llama3-8b-awq-kserve-workload-svc 8008:8000
+```
+
+The served model name is detected automatically. `test_ragas_metrics` in `examples/test_eval.py` sets up both port-forwards itself, from the models listed in the cluster configuration.
+
+> [!NOTE]
+> With this option the judge is the same model that generated the answers, so the scores are suitable for spotting regressions between runs rather than as absolute quality numbers.
+
+#### Run a separate LLM-as-a-Judge (Option 2)
 
 To start the VLLM model server, navigate to [src/comps/llms/impl/model_server/vllm](../../../../../../src/comps/llms/impl/model_server/vllm) and run the following commands:
 
@@ -232,6 +248,9 @@ python eval_multihop.py --help
 | `--llm_judge_endpoint`    | `http://localhost:8008`                           | URL of the LLM judge service; only used for RAGAS evaluation                                                                         |
 | `--embedding_endpoint`    | `http://localhost:8108/v1/embeddings`             | URL of the embedding service endpoint, only used for RAGAS                                                                           |
 | `--embedding_model_name`  | *auto-detected*                                   | (Optional) Model name served at the embeddings endpoint. If not specified, the model is automatically detected, only used for RAGAS  |
+| `--llm_judge_model_name`  | *auto-detected*                                   | (Optional) Model name served at the LLM judge endpoint. If not specified, the model is automatically detected, only used for RAGAS   |
+| `--ragas_timeout`         | `600`                                             | Timeout in seconds for a single RAGAS judge call, only used for RAGAS                                                                |
+| `--ragas_max_workers`     | `8`                                               | Number of concurrent RAGAS judge calls, only used for RAGAS                                                                          |
 | `--temperature`           | Read from RAG system config                       | Controls text generation randomness; defaults to RAG system setting if omitted                                                       |
 | `--max_new_tokens`        | Read from RAG system config                       | Maximum tokens generated; defaults to RAG system setting if omitted                                                                  |
 | `--bucket_names`          | *None*                                            | Filter retrieval and generation by specific bucket names. If not provided, all buckets are used. Example: --bucket_names secondary   |
@@ -334,7 +353,7 @@ This section outlines how to run MultiHop evaluation of the RAG pipeline using [
 
     _Metrics: answer_correctness, answer_relevancy, semantic_similarity,  context_precision, context_recall, faithfulness_
 
-    ⚠️ For RAGAS evaluation, you must have two external services running: an LLM-as-a-Judge service and an embedding service - see the Run LLM-as-a-Judge and Embedding section for setup instructions.
+    ⚠️ For RAGAS evaluation, you must have two external services running: an LLM-as-a-Judge service and an embedding service - see the [Launch Service of LLM-as-a-Judge](#launch-service-of-llm-as-a-judge) and [Launch Service of Embeddings](#launch-service-of-embeddings) sections for setup instructions.
 
     If both services are running on their default endpoints (`http://localhost:8008` for LLM judge and `http://localhost:8108/v1/embeddings` for embeddings), you can simply run:
     ```bash
