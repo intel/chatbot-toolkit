@@ -10,6 +10,8 @@ import allure
 import pytest
 
 import eval_multihop
+from tests.e2e.helpers.api_request_helper import CustomPortForward
+from tests.e2e.validation.buildcfg import cfg
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +22,14 @@ RETRIEVAL_FLOORS = {
 }
 MIN_RERANKED_QUERY_RATIO = 0.5
 MIN_VALID_ANSWER_RATIO = 0.9
+
+RAGAS_QUERY_LIMIT = 20
+RAGAS_FLOORS = {
+    "context_precision": 0.25,
+    "context_recall": 0.4,
+    "faithfulness": 0.4,
+}
+MODEL_SERVER_PORT = 8000
 
 
 def main_run(args_mock):
@@ -48,7 +58,7 @@ def assert_floors(title, evaluation, extra_metrics, floors):
     violations = [
         f"{name} = {overall.get(name)} (floor {floor})"
         for name, floor in floors.items()
-        if overall.get(name) is None or overall[name] < floor
+        if overall.get(name) is None or not overall[name] >= floor
     ]
     assert not violations, f"{title} below floor: " + "; ".join(violations)
 
@@ -109,10 +119,27 @@ def test_retrieval_metrics_with_skip_normalize():
     assert_retrieval_floors(main_run(MagicMock(retrieval_metrics=True, skip_normalize=True)).get("retrieval"))
 
 
-@pytest.mark.skip("RAGAs metric requires additional components")
-def test_ragas_metrics():
-    args = MagicMock(ragas_metrics=True)
-    main_run(args)
+@pytest.fixture
+def judge_endpoints():
+    """Port-forward the deployed LLM, used as the RAGAS judge, and the deployed embedding model."""
+    namespace = cfg.get("inference_namespace", "llm-inference")
+    models = {model["role"]: model["name"] for model in cfg.get("inference_models", [])}
+    selector = "app.kubernetes.io/name={},kserve.io/component=workload"
+    with CustomPortForward(MODEL_SERVER_PORT, namespace, selector.format(models["llm"])) as llm, \
+            CustomPortForward(MODEL_SERVER_PORT, namespace, selector.format(models["embedding"])) as embedding:
+        yield f"http://127.0.0.1:{llm.local_port}", f"http://127.0.0.1:{embedding.local_port}/v1/embeddings"
+
+
+@pytest.mark.usefixtures("multihop_corpus", "allure_attach_output")
+def test_ragas_metrics(judge_endpoints):
+    llm_judge_endpoint, embedding_endpoint = judge_endpoints
+    args = MagicMock(
+        ragas_metrics=True,
+        limits=RAGAS_QUERY_LIMIT,
+        llm_judge_endpoint=llm_judge_endpoint,
+        embedding_endpoint=embedding_endpoint,
+    )
+    assert_floors("RAGAS metrics", main_run(args).get("ragas"), {}, RAGAS_FLOORS)
 
 
 @pytest.fixture

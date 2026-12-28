@@ -14,6 +14,7 @@ import urllib3
 import yaml
 
 from pathlib import Path
+from ragas import RunConfig
 from tqdm import tqdm
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from comps.cores.mega.logger import change_erag_logger_level, get_erag_logger
@@ -29,6 +30,32 @@ from tests.e2e.validation.buildcfg import cfg
 logger = get_erag_logger("RAG Evaluator Multihop")
 change_erag_logger_level(logger, log_level=os.getenv("ERAG_LOGGER_LEVEL", "INFO"))
 logging.getLogger("httpcore").setLevel(logging.ERROR) #disabling mass loging for http requests
+
+
+def detect_served_model(base_url, override_flag):
+    """Return the first model served at the OpenAI-compatible <base_url>/models."""
+    try:
+        response = requests.get(f"{base_url}/models", timeout=10, verify=False)
+        response.raise_for_status()
+        served = [
+            entry["id"]
+            for entry in response.json().get("data", [])
+            if isinstance(entry, dict) and "id" in entry
+        ]
+    except Exception as e:
+        raise RuntimeError(
+            f"Could not auto-detect the model name from {base_url}/models: {e}. "
+            f"Pass {override_flag} explicitly."
+        ) from e
+    if not served:
+        raise RuntimeError(f"{base_url}/models returned no models. Pass {override_flag} explicitly.")
+    if len(served) > 1:
+        logger.warning(
+            f"{base_url}/models advertises multiple models {served}; "
+            f"using the first one ('{served[0]}'). Pass {override_flag} to override."
+        )
+    logger.info(f"Auto-detected model from {base_url}/models: '{served[0]}'")
+    return served[0]
 
 
 def build_embeddings_client(endpoint, model_name):
@@ -49,30 +76,7 @@ def build_embeddings_client(endpoint, model_name):
         )
 
     if not model_name:
-        try:
-            response = requests.get(f"{base_url}/models", timeout=10, verify=False)
-            response.raise_for_status()
-            served = [
-                entry["id"]
-                for entry in response.json().get("data", [])
-                if isinstance(entry, dict) and "id" in entry
-            ]
-        except Exception as e:
-            raise RuntimeError(
-                f"Could not auto-detect embedding model name from {base_url}/models: {e}. "
-                "Pass --embedding_model_name explicitly."
-            ) from e
-        if not served:
-            raise RuntimeError(
-                f"{base_url}/models returned no models. Pass --embedding_model_name explicitly."
-            )
-        if len(served) > 1:
-            logger.warning(
-                f"{base_url}/models advertises multiple models {served}; "
-                f"using the first one ('{served[0]}'). Pass --embedding_model_name to override."
-            )
-        logger.info(f"Auto-detected embedding model from {base_url}/models: '{served[0]}'")
-        model_name = served[0]
+        model_name = detect_served_model(base_url, "--embedding_model_name")
 
     # api_key is required by the client but ignored by vLLM
     logger.info(f"Using OpenAI-compatible embeddings client: base_url={base_url}, model={model_name}")
@@ -358,7 +362,16 @@ class MultiHop_Evaluator(Evaluator):
             raise e
 
         try:
-            metric = RagasMetric(threshold=0.5, model=arguments.llm_judge_endpoint, embeddings=embeddings, use_vllm=True, model_name="meta-llama/Llama-3.1-8B-Instruct")
+            judge_endpoint = arguments.llm_judge_endpoint.rstrip("/")
+            judge_model = arguments.llm_judge_model_name or detect_served_model(f"{judge_endpoint}/v1", "--llm_judge_model_name")
+            metric = RagasMetric(
+                threshold=0.5,
+                model=judge_endpoint,
+                embeddings=embeddings,
+                use_vllm=True,
+                model_name=judge_model,
+                run_config=RunConfig(timeout=arguments.ragas_timeout, max_workers=arguments.ragas_max_workers),
+            )
         except Exception as e:
             logger.error(f"Failed to initialize RagasMetric: {e}")
             raise e
@@ -407,46 +420,45 @@ class MultiHop_Evaluator(Evaluator):
             logger.error(f"Failed to compute Ragas metrics: {e}")
             raise e
 
+        # Convert EvaluationResult to dict for JSON serialization
+        ragas_metrics_dict = self._convert_ragas_result_to_dict(ragas_metrics)
+
+        # Add num field to overall metrics
+        ragas_metrics_dict["num"] = len(ragas_inputs["question"])
+
+        # Extract per-query results and enrich with metadata
+        per_query_results = []
+        if hasattr(ragas_metrics, 'scores'):
+            for idx, score in enumerate(ragas_metrics.scores):
+                enriched_result = {
+                    "id": idx,
+                    "uuid": query_metadata[idx]["uuid"],
+                    "ragas_metrics": score,
+                    "log": {
+                        "query": query_metadata[idx]["query"],
+                        "question_type": query_metadata[idx]["question_type"],
+                        "generated_text": query_metadata[idx]["generated_text"],
+                        "ground_truth": query_metadata[idx]["ground_truth"],
+                        "golden_context": query_metadata[idx]["golden_context"],
+                        "num_reranked_documents": query_metadata[idx]["num_reranked_documents"],
+                        "reranked_documents": query_metadata[idx]["reranked_documents"],
+                        "evaluateDatetime": str(datetime.now()),
+                    },
+                    "valid": query_metadata[idx]["generated_text"] is not None and len(query_metadata[idx]["generated_text"].strip()) != 0
+                }
+                per_query_results.append(enriched_result)
+
+        output = {
+            "run_cmd": self.dump_command_line(arguments),
+            "overall": ragas_metrics_dict,
+            "results": per_query_results
+        }
         try:
-            # Convert EvaluationResult to dict for JSON serialization
-            ragas_metrics_dict = self._convert_ragas_result_to_dict(ragas_metrics)
-
-            # Add num field to overall metrics
-            ragas_metrics_dict["num"] = len(ragas_inputs["question"])
-
-            # Extract per-query results and enrich with metadata
-            per_query_results = []
-            if hasattr(ragas_metrics, 'scores'):
-                for idx, score in enumerate(ragas_metrics.scores):
-                    enriched_result = {
-                        "id": idx,
-                        "uuid": query_metadata[idx]["uuid"],
-                        "ragas_metrics": score,
-                        "log": {
-                            "query": query_metadata[idx]["query"],
-                            "question_type": query_metadata[idx]["question_type"],
-                            "generated_text": query_metadata[idx]["generated_text"],
-                            "ground_truth": query_metadata[idx]["ground_truth"],
-                            "golden_context": query_metadata[idx]["golden_context"],
-                            "num_reranked_documents": query_metadata[idx]["num_reranked_documents"],
-                            "reranked_documents": query_metadata[idx]["reranked_documents"],
-                            "evaluateDatetime": str(datetime.now()),
-                        },
-                        "valid": query_metadata[idx]["generated_text"] is not None and len(query_metadata[idx]["generated_text"].strip()) != 0
-                    }
-                    per_query_results.append(enriched_result)
-
-            output = {
-                "run_cmd": self.dump_command_line(arguments),
-                "overall": ragas_metrics_dict,
-                "results": per_query_results
-            }
             self.save_output(output)
-
         except Exception as e:
             logger.error(f"Failed to save output: {e}")
 
-        return ragas_metrics
+        return output
 
 
 # Config file names expected inside the build config directory (kept in sync with tests/e2e/conftest.py)
@@ -514,6 +526,9 @@ def args_parser():
     parser.add_argument("--resume_checkpoint", type=str, help="Path to a checkpoint file to resume evaluation from previously saved progress")
     parser.add_argument("--keep_checkpoint", action="store_true", help="Keep the checkpoint file after successful evaluation instead of deleting it")
     parser.add_argument("--llm_judge_endpoint", type=str, default="http://localhost:8008", help="URL of the LLM judge service. Only used for RAGAS metrics")
+    parser.add_argument("--llm_judge_model_name", type=str, default=None, help="Model name served at the LLM judge endpoint. If not specified, the model is automatically detected from <endpoint>/v1/models. Only used for RAGAS metrics")
+    parser.add_argument("--ragas_timeout", type=int, default=600, help="Timeout in seconds for a single RAGAS judge call. Only used for RAGAS metrics")
+    parser.add_argument("--ragas_max_workers", type=int, default=8, help="Number of concurrent RAGAS judge calls. Only used for RAGAS metrics")
     parser.add_argument("--embedding_endpoint", type=str, default="http://localhost:8108/v1/embeddings", help="URL of the vLLM OpenAI-compatible embeddings endpoint (must end with '/v1' or '/v1/embeddings'). Only used for RAGAS metrics")
     parser.add_argument("--embedding_model_name", type=str, default=None, help="Model name served at the embeddings endpoint. If not specified, the model is automatically detected from <endpoint>/v1/models. Only used for RAGAS metrics")
     parser.add_argument("--temperature", type=float, help="Controls the randomness of the model's text generation. Defaults to RAG system setting if omitted")
