@@ -42,7 +42,7 @@ the graph and the deployed resources in one pass.
 | `translation` | modular | `translation` | `base` | language detection + translation |
 | `audioqna` | thin flavour | `chatqna` | `base` | ChatQnA + `audio_enabled: true` |
 | `pl_chatqna` | thin flavour | `chatqna` | `base` | ChatQnA + Polish language |
-| `chatqna_intel_gpu` | thin flavour | `chatqna` | `base` | ChatQnA + `kubernetes_accelerator: intel-gpu` (LLM on Intel GPU, embed/rerank on CPU) — **experimental** |
+| `chatqna_intel_gpu` | thin flavour | `chatqna` | `base` | ChatQnA with the LLM and the reranker on Intel GPUs (`vllm-xpu`), embedding on CPU — **experimental** |
 
 Base steps live in `_shared/steps/`; a pipeline may still add a local `steps/<id>.yaml.j2`
 to override a shared step of the same name (see [Shared steps](#shared-steps-_sharedsteps)).
@@ -66,11 +66,10 @@ as flat runtime configuration:
   change, so it is a flat toggle rather than a composer variant.
 - `pl_chatqna` = ChatQnA graph plus `solution_language: "pl"` and a Polish LLM.
   Language and model choice are runtime configuration, not a graph change.
-- `chatqna_intel_gpu` (**experimental**) = ChatQnA graph plus `kubernetes_accelerator: "intel-gpu"`.
-  The accelerator is where models are served, not a graph change: the LLM runs on
-  the vLLM-XPU runtime (Intel GPU) while embedding/reranking are pinned back to CPU
-  via a per-entry `accelerator: cpu` on their `inference_models` entries. Requires
-  the core cluster to be installed with `kubernetes_accelerator=intel-gpu`.
+- `chatqna_intel_gpu` (**experimental**) = ChatQnA graph with GPU models. Where models are served is not a graph
+  change: the LLM (`qwen3-32b-xpu`) and the reranker (`bge-reranker-v2-m3-xpu`) share one Intel GPU, embedding stays
+  on CPU. The header of its `config.yaml` lists the `global_config.yaml` settings it needs. The `vllm-xpu` image is a public preview until the official
+  `intel/vllm` release is published.
 
 Each thin flavour keeps only its deltas versus ChatQnA plus the path block that a config
 surface needs. They remain their own folders (not `chatqna/variants/` subdirectories)

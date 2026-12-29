@@ -18,15 +18,6 @@
       No inference_models configured.  Ensure your config.chatbot.yaml has an
       'inference_models' list with at least one entry.
 
-- name: "app_inference_models | Validate kubernetes_accelerator value"
-  ansible.builtin.assert:
-    that: (kubernetes_accelerator | default('cpu')) in inference_accelerator_profiles
-    fail_msg: >-
-      Unknown kubernetes_accelerator '{{ kubernetes_accelerator | default('cpu') }}'.
-      Known profiles: {{ inference_accelerator_profiles.keys() | list }}.
-      A typo here would silently deploy every model on CPU.
-    quiet: true
-
 - name: "app_inference_models | Assert upload mode declares embedding models only"
   ansible.builtin.assert:
     that: inference_models | rejectattr('role', 'equalto', 'embedding') | list | length == 0
@@ -90,14 +81,31 @@
                    | list))
       }}
 
-- name: "app_inference_models | Roles present in this pipeline"
+- name: "app_inference_models | Apply the sizes set in inference_models"
+  ansible.builtin.set_fact:
+    _sizing_baseline: "{{ _sizing_baseline | combine({item.role: item}, recursive=True) }}"
+  loop: "{{ inference_models }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.role }})"
+
+- name: "app_inference_models | Find the GPU models (catalog gpus)"
+  ansible.builtin.set_fact:
+    _gpu_models: "{{ _mm_catalog.models | selectattr('gpus', 'defined') | map(attribute='name') | list }}"
+
+- name: "app_inference_models | Decide whether to auto-size"
+  # calculate_replicas.py sizes the CPU models around a CPU LLM. With a GPU model in the pipeline every model keeps
+  # its size from the catalog and inference_models.
+  ansible.builtin.set_fact:
+    _auto_size: "{{ (inference_auto_size | bool) and inference_models | selectattr('name', 'in', _gpu_models) | length == 0 }}"
+
+- name: "app_inference_models | CPU roles present in this pipeline"
   # Pipelines that don't use every role (e.g. docsum → llm-only) must NOT feed
   # phantom embedding/reranking sizes to calculate_replicas.py — the calculator
   # is already zero-size-aware (see its VLLM_MEMORY / n guards), and passing
   # non-zero defaults for absent roles causes it to over-constrain the LLM to
   # fit alongside services that will never be deployed.
   ansible.builtin.set_fact:
-    _roles_present: "{{ inference_models | map(attribute='role') | list }}"
+    _roles_present: "{{ inference_models | rejectattr('name', 'in', _gpu_models) | map(attribute='role') | list }}"
 
 - name: "app_inference_models | debug | Baseline sizes (from catalog)"
   ansible.builtin.debug:
@@ -114,13 +122,13 @@
 
 - name: "app_inference_models | Discover node topology (multinode)"
   ansible.builtin.include_tasks: discover_topology.yaml
-  when: inference_auto_size | bool
+  when: _auto_size | bool
         or (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort'
 
 - name: "app_inference_models | debug | Node topology (input to calculator)"
   ansible.builtin.debug:
     msg: "{{ _nodes_topo_json }}"
-  when: inference_auto_size | bool
+  when: _auto_size | bool
         or (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort'
 
 - name: "app_inference_models | Compute replicas and adjusted LLM size"
@@ -159,15 +167,15 @@
       - "{{ inference_models | length | int }}"
   register: _replica_calc
   changed_when: false
-  when: inference_auto_size | bool
+  when: _auto_size | bool
 
 - name: "app_inference_models | debug | Raw calculator output"
   ansible.builtin.debug:
     msg: "{{ _replica_calc.stdout | from_json }}"
-  when: inference_auto_size | bool
+  when: _auto_size | bool
 
 - name: "app_inference_models | Parse sizing result (aggregate AMX nodes only)"
-  when: inference_auto_size | bool
+  when: _auto_size | bool
   ansible.builtin.set_fact:
     # calculate_replicas.py returns one entry per node plus a top-level
     # `total_replicas`. Per-instance CPU sizes are identical across nodes
@@ -262,7 +270,7 @@
       {% if _roles_present | length > 1 %}alongside {{ (_roles_present | reject('equalto', 'llm') | list) | join('+') }}{% endif %}
       in a single NUMA node.
       Reduce the LLM catalog cpu value or add larger nodes.
-  when: inference_auto_size | bool
+  when: _auto_size | bool
 
 # Under best-effort, all replicas share one deploy — so replicas must be
 # ≤ AMX-node count, otherwise multiple replicas land on the same node with the
@@ -273,7 +281,7 @@
   ansible.builtin.set_fact:
     _amx_node_count: >-
       {{ _per_node_sizings | length }}
-  when: inference_auto_size | bool
+  when: _auto_size | bool
 
 - name: "app_inference_models | Cap replicas for best-effort"
   ansible.builtin.set_fact:
@@ -295,7 +303,7 @@
         if (kubernetes_cpu_policy | default('nri-balloons')) != 'best-effort'
         else [_sizing.reranking.replicas | int, _amx_node_count | int] | min
       }}
-  when: inference_auto_size | bool
+  when: _auto_size | bool
 
 - name: "app_inference_models | Build per-role deploy overrides (calculator)"
   ansible.builtin.set_fact:
@@ -312,7 +320,7 @@
         cpu: "{{ _sizing.reranking.cpu_size }}"
         memory: "{{ _sizing_baseline.reranking.memory | default(inference_default_reranking_memory) }}"
         replicas: "{{ _replicas_reranking }}"
-  when: inference_auto_size | bool
+  when: _auto_size | bool
 
 # Auto-size disabled: use models.yaml values verbatim. Same _deploy_overrides
 # shape so the deploy step and (auto_size=false + best-effort) bind-list block
@@ -332,14 +340,14 @@
         cpu: "{{ _sizing_baseline.reranking.cpu | default(inference_default_reranking_cpu) }}"
         memory: "{{ _sizing_baseline.reranking.memory | default(inference_default_reranking_memory) }}"
         replicas: "{{ _sizing_baseline.reranking.replicas | default(1) }}"
-  when: not (inference_auto_size | bool)
+  when: not (_auto_size | bool)
 
 - name: "app_inference_models | Sizing summary"
   ansible.builtin.debug:
     msg: |
-      Sizing source: {{ 'calculate_replicas.py' if (inference_auto_size | bool) else 'models.yaml (verbatim)' }}
+      Sizing source: {{ 'calculate_replicas.py' if (_auto_size | bool) else 'models.yaml (verbatim)' }}
       Pipeline roles: {{ _roles_present | join(', ') }}
-      {% if inference_auto_size | bool %}Calculation method: {{ _sizing.calculation_method }}
+      {% if _auto_size | bool %}Calculation method: {{ _sizing.calculation_method }}
       Memory usage:       {{ _sizing.memory_usage_percent }}%  (across all replicas × per-role reservation)
       {% endif %}{% if 'llm' in _roles_present %}LLM:        {{ _deploy_overrides.llm.replicas }} × ({{ _deploy_overrides.llm.cpu }} CPU, {{ _deploy_overrides.llm.memory }})
       {% endif %}{% if 'embedding' in _roles_present %}Embedding:  {{ _deploy_overrides.embedding.replicas }} × ({{ _deploy_overrides.embedding.cpu }} CPU, {{ _deploy_overrides.embedding.memory }})
@@ -457,12 +465,13 @@
   ansible.builtin.debug:
     msg: >-
       {{ inference_model_manager_path }} deploy {{ item.name }}
+      {% if item.name not in _gpu_models %}
       --cpu {{ _deploy_overrides[item.role].cpu }}
       --memory {{ _deploy_overrides[item.role].memory }}
+      {% endif %}
       --replicas {{ _deploy_overrides[item.role].replicas }}
       --label {{ inference_owner_label }}
-      {% if item.accelerator is defined %}--accelerator {{ item.accelerator }}{% endif %}
-      {% if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort' %}
+      {% if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort' and item.name not in _gpu_models %}
       --env OMP_NUM_THREADS={{ _deploy_overrides[item.role].cpu }}
       --env VLLM_CPU_OMP_THREADS_BIND={{ _bind_lists[item.role] }}
       {% endif %}
@@ -477,18 +486,23 @@
       {{
         [
           inference_model_manager_path, 'deploy', item.name,
-          '--cpu',      _deploy_overrides[item.role].cpu    | string,
-          '--memory',   _deploy_overrides[item.role].memory | string,
           '--replicas', _deploy_overrides[item.role].replicas | string,
           '--label',    inference_owner_label,
         ]
-        + (['--accelerator', item.accelerator] if item.accelerator is defined else [])
+        + (
+          [
+            '--cpu',    _deploy_overrides[item.role].cpu    | string,
+            '--memory', _deploy_overrides[item.role].memory | string,
+          ]
+          if item.name not in _gpu_models
+          else []
+        )
         + (
           [
             '--env', 'OMP_NUM_THREADS=' ~ (_deploy_overrides[item.role].cpu | string),
             '--env', 'VLLM_CPU_OMP_THREADS_BIND=' ~ (_bind_lists[item.role] | trim),
           ]
-          if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort'
+          if (kubernetes_cpu_policy | default('nri-balloons')) == 'best-effort' and item.name not in _gpu_models
           else []
         )
         + ['--wait', '--wait-timeout', '1200']
@@ -497,17 +511,6 @@
   vars:
     _inference_models_deploy_env:
       MM_CPU_POLICY: "{{ kubernetes_cpu_policy | default('nri-balloons') }}"
-      # Accelerator plumbing (see defaults/main.yaml). On intel-gpu: MM_VLLM_RUNTIME
-      # swaps the logical `vllm` runtime for vllm-xpu and MM_ACCEL_RESOURCE
-      # (gpu.intel.com/xe) is requested per pod; MM_ACCEL_RENDER_GID adds the host
-      # `render` group as a pod supplementalGroup so the non-root vLLM-XPU pod can
-      # enumerate the GPU. All empty on CPU (and whenever the profile leaves them
-      # unset), so model-manager emits none of the GPU wiring. A model's per-entry
-      # accelerator: (passed as --accelerator above) overrides MM_ACCELERATOR.
-      MM_ACCELERATOR: "{{ kubernetes_accelerator | default('cpu') }}"
-      MM_VLLM_RUNTIME: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).vllm_runtime | default('') }}"
-      MM_ACCEL_RESOURCE: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).k8s_resource | default('') }}"
-      MM_ACCEL_RENDER_GID: "{{ (inference_accelerator_profiles[kubernetes_accelerator | default('cpu')] | default({})).render_group_gid | default('') }}"
   loop: "{{ inference_models }}"
   loop_control:
     label: "{{ item.name }} ({{ item.role }})"

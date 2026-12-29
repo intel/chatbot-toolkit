@@ -46,11 +46,7 @@ network:
 #   cpu / memory:    resource requests            (default from category)
 #   replicas:        replica count                (default: 1)
 #   namespace:       target namespace             (default: llm-inference)
-#   accelerator:     cpu | <cluster profile>   where THIS model runs. Omit to
-#                    follow the cluster (kubernetes_accelerator); `cpu` pins to
-#                    CPU even on a GPU cluster (e.g. keep embed/rerank on CPU
-#                    while the LLM uses the GPU). Passed to model-manager as
-#                    --accelerator by app_inference_models.
+#   gpus:            GPUs per pod on a GPU runtime (vllm-xpu)
 #   chat_template:   file path or inline Jinja → vLLM --chat-template
 #   args: [ ... ]    extra engine args   (appended after category/version args)
 #   env:  { ... }    extra env vars      (merged over runtime env)
@@ -325,6 +321,22 @@ models:
 #
 # Version selected by:  --server-version  >  model server_version:  >  default_version
 
+  # ── Intel GPU (vllm-xpu): the LLM and the reranker share one card, so their --gpu-memory-utilization adds up to < 1 ──
+  # Qwen3 thinks by default; ChatQnA sends no enable_thinking, so turn it off server-side.
+
+  - name: qwen3-32b-xpu
+    model_id: Qwen/Qwen3-32B
+    category: llm
+    runtime: vllm-xpu
+    gpus: 1
+    args: [ --max-model-len, "32768", --gpu-memory-utilization, "0.85", --default-chat-template-kwargs.enable_thinking, "false" ]
+
+  - name: bge-reranker-v2-m3-xpu
+    model_id: BAAI/bge-reranker-v2-m3
+    category: rerank
+    runtime: vllm-xpu
+    gpus: 1
+
 runtimes:
 
   # ── vLLM (CPU) ──────────────────────────────────────────────────────────────
@@ -368,54 +380,23 @@ runtimes:
         defaults: { cpu: 16, memory: "48Gi", kv_cache_gb: 8 }
 
   # ── vLLM (Intel GPU / XPU) ────────────────────────────────────────────────────
-  # Selected when kubernetes_accelerator=intel-gpu: llm_services / app_inference_models
-  # export MM_VLLM_RUNTIME=vllm-xpu, so model-manager remaps a model's logical `vllm`
-  # runtime to this one. The engine plumbing (device: xpu, kind, routing) is NOT
-  # repeated here — it is deep-merged in at load from the inference repo's
-  # runtimes/vllm-xpu/values.yaml (models.yaml wins on key clashes); this overlay
-  # only carries the image, env and per-category args/resources. device: xpu (!= cpu)
-  # is what makes render_manifest request gpu.intel.com/xe per pod. No VLLM_CPU_* env —
-  # the XPU backend allocates its KV cache in device memory.
+  # Plumbing (device, resource, probes) is merged in from the inference repo's runtimes/vllm-xpu.
   vllm-xpu:
-    default_version: "0.21.0"
-
-    # Common env — applied to every XPU vLLM pod.
-    # LD_LIBRARY_PATH: the intel/vllm image ships the oneAPI runtime (oneCCL, MKL,
-    # DNNL, SYCL/compiler libs) under /opt/intel/oneapi but bakes NO LD_LIBRARY_PATH
-    # — it expects `setvars.sh` to be sourced. KServe launches `vllm serve` via the
-    # image ENTRYPOINT without sourcing it, so `import torch` fails with
-    # `libccl.so.1: cannot open shared object file`. We point at each component's
-    # `latest` symlink (e.g. ccl/latest -> ccl/2021.15) rather than the versioned
-    # dirs, so the list is version-agnostic and survives an image bump without edits.
-    # These are exactly the lib dirs `setvars.sh` prepends; verified with `import
-    # torch` in the 0.21.0-xpu pod. Delivered as a plain container `env:` var — it
-    # survives the KServe llmisvc base-template merge and reaches the pod unchanged
-    # (confirmed against the deployed LLMInferenceService).
+    # Public preview: replace with the official intel/vllm release once it is published.
+    image: "docker.io/intel/vllm:0.35.0-torch2.16.0-omix0.6.0-ubuntu24.04-downstream_preview-20261219"
     env:
-      USER: "vllm"
       VLLM_NO_USAGE_STATS: "1"
-      LD_LIBRARY_PATH: "/opt/intel/oneapi/tcm/latest/lib:/opt/intel/oneapi/umf/latest/lib:/opt/intel/oneapi/tbb/latest/lib/intel64/gcc4.8:/opt/intel/oneapi/pti/latest/lib:/opt/intel/oneapi/mpi/latest/opt/mpi/libfabric/lib:/opt/intel/oneapi/mpi/latest/lib:/opt/intel/oneapi/mkl/latest/lib:/opt/intel/oneapi/dnnl/latest/lib:/opt/intel/oneapi/debugger/latest/opt/debugger/lib:/opt/intel/oneapi/compiler/latest/opt/compiler/lib:/opt/intel/oneapi/compiler/latest/lib:/opt/intel/oneapi/ccl/latest/lib"
-
-    # Intel's XPU build of vLLM (SYCL/oneAPI backend for Intel GPUs).
-    versions:
-      "0.21.0":
-        image: "intel/vllm:0.21.0-xpu"
-
-    # Per-category engine args + resource defaults (a model's own values override).
-    # --device xpu is implicit: the intel/vllm image auto-selects the XPU platform.
+      DO_NOT_TRACK: "1"
+      HOME: "/tmp"
+      XDG_CACHE_HOME: "/tmp/.cache"
+      TRITON_CACHE_DIR: "/tmp/.triton"
     categories:
       llm:
-        args: [ --dtype, float16, --max-num-seqs, "128", --max-num-batched-tokens, "2048", --enable-prefix-caching, --enable-chunked-prefill ]
-        defaults: { cpu: 8, memory: "16Gi" }
-      embed:
-        args: [ --dtype, float16 ]
-        defaults: { cpu: 4, memory: "8Gi" }
+        args: [ --dtype, bfloat16, --max-num-seqs, "32", --max-num-batched-tokens, "2048", --enable-prefix-caching ]
+        defaults: { cpu: 4, memory: "96Gi", gpus: 1 }
       rerank:
-        args: [ --dtype, float16 ]
-        defaults: { cpu: 4, memory: "8Gi" }
-      vlm:
-        args: [ --dtype, float16, --max-num-seqs, "64", --max-num-batched-tokens, "1024" ]
-        defaults: { cpu: 16, memory: "48Gi" }
+        args: [ --dtype, float16, --gpu-memory-utilization, "0.05" ]
+        defaults: { cpu: 3, memory: "32Gi", gpus: 1 }
 
   # ── OpenVINO Model Server ─────────────────────────────────────────────────────
   openvino:
