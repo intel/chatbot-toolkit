@@ -643,6 +643,9 @@ def filter_queries_by_type(queries, exclude_types=None):
     return filtered
 
 
+CORPUS_FILE = "tmp_corpus.txt"
+
+
 def main():
     args = args_parser()
     logger.info(f"Running Multihop evaluation with arguments: {args.__dict__}")
@@ -658,8 +661,7 @@ def main():
         evaluator.validate_connections_to_rag_services()
         evaluator.fetch_system_args()  # Fetch RAG system configuration
     except Exception as e:
-        logger.error(f"Failed to connect to RAG, err={e}")
-        return
+        raise RuntimeError(f"Failed to connect to RAG: {e}") from e
 
     if args.ingest_docs:
         # Load documents - check format based on file extension
@@ -670,8 +672,7 @@ def main():
             doc_data = load_or_download(args.docs_path)
 
         if doc_data is None:
-            logger.error(f"Failed to load documents corpus from {args.docs_path}.")
-            return
+            raise RuntimeError(f"Failed to load documents corpus from {args.docs_path}")
 
         # Extract document text content from source files
         # Supports both formats: "body" field (original Multihop format) or "contents" field (JSONL)
@@ -684,7 +685,7 @@ def main():
         logger.info(f"Total corpus documents: {len(documents)}")
 
         # Create single tmp file with all documents separated by newlines
-        tmp_corpus_file = "tmp_corpus.txt"
+        tmp_corpus_file = CORPUS_FILE
 
         with open(tmp_corpus_file, "w", encoding="utf-8") as f:
             for doc in documents:
@@ -700,14 +701,13 @@ def main():
             "2. If you are using a proxy, ensure your no_proxy environment variable includes 'erag.com' and 's3.erag.com'.\n" +
             f"3. If the problem persists, upload the file {tmp_corpus_file} (located in the current directory) manually through the web UI and rerun the evaluation without the --ingest_docs flag."
             )
-            return
+            raise RuntimeError(f"Failed to ingest {tmp_corpus_file}: {e}") from e
 
     # Load queries dataset - check format based on file extension
     if args.dataset_path.endswith('.jsonl'):
         all_queries = load_jsonl(args.dataset_path)
         if all_queries is None:
-            logger.error(f"Failed to load queries from {args.dataset_path}")
-            return
+            raise RuntimeError(f"Failed to load queries from {args.dataset_path}")
 
         # Augment queries with "custom" question_type if missing to avoid filtering
         for query in all_queries:
@@ -718,8 +718,7 @@ def main():
     else:
         all_queries = load_or_download(args.dataset_path)  # Load JSON format
         if all_queries is None:
-            logger.error(f"Failed to load queries from {args.dataset_path}")
-            return
+            raise RuntimeError(f"Failed to load queries from {args.dataset_path}")
 
     logger.info(f"Total queries in dataset: {len(all_queries)}")
 
@@ -738,35 +737,39 @@ def main():
         logger.error(f"Error filtering queries: {e}")
 
     if not all_queries:
-        logger.error("No queries remain after filtering 'null_query' category. Please check the dataset.")
-        return
+        raise RuntimeError("No queries remain after filtering 'null_query' category")
 
     if args.limits > 0 and args.limits < len(all_queries):
         all_queries = all_queries[:args.limits]
         logger.info(f"Limit applied. Using the first {args.limits} queries for evaluation")
 
 
+    evaluations = {}
     if not (args.generation_metrics or args.ragas_metrics or args.retrieval_metrics):
         logger.warning("Skipping evaluation: no metrics selected. Use --generation_metrics, --ragas_metrics, or --retrieval_metrics to enable evaluation")
-        return
+        return evaluations
 
     # todo: optimize the code to process callculation BLUE, ROUGE metrics and RAGAS metrics in one pass
     if args.generation_metrics:
         logger.info("Starting evaluation of text generation metrics...")
         results = evaluator.evaluate(all_queries, args)
         logger.info(f"Evaluation text generation overall: {results['overall']}")
+        evaluations["generation"] = results
 
     if args.ragas_metrics:
         logger.info("Starting evaluation of RAGAS metrics...")
         ragas_metrics = evaluator.get_ragas_metrics(all_queries, args)
         logger.info(f"Ragas metrics: {ragas_metrics}")
+        evaluations["ragas"] = ragas_metrics
         # todo: save it
 
     if args.retrieval_metrics:
         logger.info("Starting evaluation of retrieval metrics...")
         retrieval_metrics = evaluator.get_retrieval_metrics(all_queries, args)
         logger.info(f"Retrieval metrics: {retrieval_metrics.get('overall', {})}")
+        evaluations["retrieval"] = retrieval_metrics
 
+    return evaluations
 
 
 if __name__ == "__main__":

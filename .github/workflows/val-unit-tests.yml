@@ -131,6 +131,11 @@ jobs:
         working-directory: src
         run: tox run -e prompt_template_unit_tests
 
+      - name: pysweep_unit_tests
+        if: ${{ !cancelled() && steps.tox.outcome == 'success' }}
+        working-directory: src
+        run: tox run -e pysweep_unit_tests
+
       - name: reranks_unit_tests
         if: ${{ !cancelled() && steps.tox.outcome == 'success' }}
         working-directory: src
