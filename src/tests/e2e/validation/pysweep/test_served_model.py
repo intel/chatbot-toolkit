@@ -7,6 +7,7 @@ import allure
 import pytest
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_model import LLMInferenceService, ServedModel
 from tests.e2e.benchmarks.chatqna.pysweep.cluster.served_tokenizer import fetch_tokenizer
+from tests.e2e.validation.buildcfg import cfg
 from tests.e2e.validation.constants import LLM_INFERENCE_NAMESPACE
 
 logger = logging.getLogger(__name__)
@@ -14,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 @pytest.fixture(scope="module")
 def observed_model(pysweep_kubernetes_access):
+    # ServedModel reads the llm-usvc pods of the chatqna namespace.
+    if cfg.get("pipeline_type") != "chatqna":
+        pytest.skip(f"Needs a chatqna LLM service; pipeline_type is {cfg.get('pipeline_type')!r}")
     model = ServedModel().read()
     logger.info("Deployment observed serving model %r.", model)
     return model
